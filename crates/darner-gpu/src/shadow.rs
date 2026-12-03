@@ -1605,10 +1605,14 @@ fn window_mapped_most() -> u64 {
 }
 
 /// The card's own budget from which a host that is neither of the small ones
-/// puts windows in card memory the CPU maps by itself: 16 GB cards (an RTX
-/// 5080 reports 15,209 MB), not 12 or 8 GB ones, whose render targets,
-/// texture floor and card copies arrive after the windows and need the room.
-const WINDOW_MAPPED_BIG_CARD: u64 = 14 << 30;
+/// puts windows in card memory the CPU maps by itself: 12 and 16 GB cards (an
+/// RTX 5070 reports about 10,300 MB, an RTX 5080 15,209 MB), not 8 GB ones,
+/// whose render targets, texture floor and card copies arrive after the windows
+/// and need the room. (Projet Yasmani: was 14 GiB; on an RTX 5070 12 GB with an
+/// i7-12700KF and 32 GB, Series S 720p, the opening rooms took 31.7 ms a frame
+/// with the windows there against 34.2 ms without, two and four runs. Windows
+/// still go there only while a fifth of the budget is free.)
+const WINDOW_MAPPED_BIG_CARD: u64 = 10 << 30;
 
 /// [`window_mapped_most`] in MiB when `DARNER_WINDOWS_BAR_MB` is unset.
 /// 4096 when the shared budget is small and card memory can be mapped; else
