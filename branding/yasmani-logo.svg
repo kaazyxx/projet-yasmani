@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Projet Yasmani logo: an original brush "Y" in a Vice City sunset, with a swash. -->
+  <defs>
+    <linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="0" y1="150" x2="0" y2="880">
+      <stop offset="0" stop-color="#0b76e0"/>
+      <stop offset="0.28" stop-color="#7b4fd8"/>
+      <stop offset="0.55" stop-color="#f0287a"/>
+      <stop offset="0.8" stop-color="#ff5f5a"/>
+      <stop offset="1" stop-color="#ff9a3c"/>
+    </linearGradient>
+    <linearGradient id="swash" gradientUnits="userSpaceOnUse" x1="150" y1="0" x2="900" y2="0">
+      <stop offset="0" stop-color="#ff9a3c"/>
+      <stop offset="0.55" stop-color="#ff4f7d"/>
+      <stop offset="1" stop-color="#f0287a"/>
+    </linearGradient>
+    <!-- The strokes of the letter and the swash, drawn three times: outline, rim, colour. -->
+    <g id="letter" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M318 250 C 372 360, 430 470, 492 575"/>
+      <path d="M742 178 C 660 330, 570 470, 492 575"/>
+      <path d="M492 575 C 476 640, 462 700, 452 760"/>
+    </g>
+    <g id="sw" fill="none" stroke-linecap="round">
+      <path d="M150 842 C 380 770, 640 728, 900 742"/>
+    </g>
+    <!-- Palm silhouettes, only where the colour stroke is. -->
+    <g id="palm">
+      <path d="M0 0 C 6 -60, 4 -120, -6 -190" stroke-width="16" fill="none" stroke-linecap="round"/>
+      <path d="M-6 -190 C -50 -215, -95 -205, -130 -170 C -90 -190, -50 -190, -6 -185 Z"/>
+      <path d="M-6 -190 C -40 -245, -80 -260, -115 -250 C -75 -238, -40 -220, -8 -188 Z"/>
+      <path d="M-6 -190 C 20 -250, 60 -268, 100 -258 C 60 -245, 25 -225, -4 -186 Z"/>
+      <path d="M-6 -190 C 40 -205, 90 -195, 125 -160 C 85 -180, 40 -182, -4 -184 Z"/>
+      <path d="M-6 -190 C -6 -240, 10 -275, 30 -290 C 18 -265, 6 -230, -2 -190 Z"/>
+    </g>
+    <mask id="inside">
+      <use href="#letter" stroke="#fff" stroke-width="112"/>
+      <use href="#sw" stroke="#fff" stroke-width="84"/>
+    </mask>
+    <filter id="drop" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="10" dy="16" stdDeviation="0" flood-color="#14021f" flood-opacity="1"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#drop)">
+    <!-- dark outline -->
+    <use href="#letter" stroke="#1c0430" stroke-width="190"/>
+    <use href="#sw" stroke="#1c0430" stroke-width="160"/>
+    <!-- purple rim -->
+    <use href="#letter" stroke="#5b2aa3" stroke-width="146"/>
+    <use href="#sw" stroke="#5b2aa3" stroke-width="116"/>
+  </g>
+  <!-- colour -->
+  <use href="#letter" stroke="url(#sun)" stroke-width="112"/>
+  <use href="#sw" stroke="url(#swash)" stroke-width="84"/>
+  <!-- palms and a low sun inside the strokes -->
+  <g mask="url(#inside)" fill="#b0136f" stroke="#b0136f" opacity="0.7">
+    <circle cx="610" cy="470" r="70" fill="#ffb347" stroke="none" opacity="0.55"/>
+    <use href="#palm" transform="translate(405 560) scale(0.9)"/>
+    <use href="#palm" transform="translate(560 520) scale(1.05) rotate(4)"/>
+    <use href="#palm" transform="translate(470 820) scale(0.7) rotate(-4)"/>
+  </g>
+  <!-- a highlight along the left arm -->
+  <path d="M300 236 C 330 300, 352 340, 372 378" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="18" stroke-linecap="round"/>
+</svg>

@@ -1,6 +1,6 @@
 <h1 align="center">
   <br>
-  <img src="assets/yasmani-logo.png" width="200" alt="Projet Yasmani logo">
+  <img src="branding/yasmani-logo.png" width="200" alt="Projet Yasmani logo">
   <br>
   <b>Projet Yasmani</b>
   <br>
