@@ -430,7 +430,11 @@ namespace VILauncher
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             }
             bool preload = cfg.Get(e.Key + "_preload", "0") == "1";
-            var psi = new ProcessStartInfo(exe, "play \"" + game + "\"" + (preload ? " --preload" : ""))
+            // Z-ROX reads the game's own keyboard table: the game must see a real keyboard
+            // (mouse and keyboard mode), not only the pad the keys drive.
+            bool withZrox = cfg.Get("zrox", "0") == "1";
+            string extra = (preload ? " --preload" : "") + (withZrox ? " --set " + e.Prefix + "MNK=1" : "");
+            var psi = new ProcessStartInfo(exe, "play \"" + game + "\"" + extra)
             {
                 UseShellExecute = false,
                 WorkingDirectory = Path.GetDirectoryName(exe),
