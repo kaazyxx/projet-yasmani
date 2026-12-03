@@ -100,9 +100,19 @@ command line with `--set NAME=value`.
 | **Refreshes merged as lists are recorded** (`YASMANI_MERGE_REFRESH`) | The submitting thread looked through about 8,800 refresh steps a frame, about 7,800 of which copied nothing. Refreshes of one copy are merged on the recording threads while only refreshes and fills stand between them: the same span the submission took anyway. | **31.3 → 30.2 ms** a frame (3 runs each) |
 | **VI Launcher** | A small Windows launcher with an OPTIONS page: DLSS, frame generation, console profile, FPS cap, video memory limit, shader preload, clearing the shader cache. It reads the title's own art from your dump and ships none. | — |
 | **Bench script** (`tools/bench/measure.ps1`) | Starts the game on a home of its own, walks into the opening rooms with scripted keys, samples the frame time every 5 s. | — |
+| **Windows' table read-locked, new windows made outside the lock** (from VIctory-SandBar d0132b24) | Recording threads no longer queue behind each other on a write lock to look up an existing window. | no change standing or turning on this 12-core CPU (SandBar: waits 66.5 -> 5 ms on an RTX 3080 PC) |
+| **`YASMANI_DYNAMIC_CHUNK=<slots>`** (off; from VIctory-SandBar) | Each recording thread takes dynamic descriptor slots 256 at a time instead of locking the heap for every table. | no change here (31.2 vs 31.0 ms standing, same spikes turning); left off |
 | **Name and logo** | Darner renamed to Yasmani everywhere (`yasmani.exe`, `YASMANI_*`, `%LOCALAPPDATA%\yasmani`); an original logo. | — |
 
 ## Known problems
+
+- **The limit is the CPU side, not the pixels.** On this PC, Series S at 960x540 with DLSS Performance
+  measured the same ~31 ms a frame as 1280x720 without DLSS (two runs each, 2026-12-03): the card is
+  busy ~21.5 of ~26 ms in a timeline, mostly in passes whose cost does not scale with the size, and the
+  game's own threads run ~25 ms a frame. DLSS mainly buys picture quality here; frame generation buys
+  frames shown.
+- **One device hang in about 40 bench runs** (~2.7 hours, 2026-12-03; `0x887A0006`, no page fault):
+  about 0.4 an hour, against 0.52 an hour PortWatch reports for Darner.
 
 - **The submitting thread is still the limit** on this PC: about 21 ms of a 30 ms frame go to
   preparing submissions (asking the write watch 3.4 ms, the lists' steps 7.8 ms, copies in the

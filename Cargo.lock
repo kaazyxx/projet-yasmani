@@ -170,145 +170,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "yasmani"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "clap",
- "yasmani-core",
- "yasmani-formats",
- "yasmani-game",
- "yasmani-hle",
- "yasmani-loader",
- "yasmani-pe",
- "yasmani-shader",
- "memchr",
- "tempfile",
- "walkdir",
- "windows-sys",
-]
-
-[[package]]
-name = "yasmani-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "serde",
- "tempfile",
- "thiserror",
- "toml",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "yasmani-formats"
-version = "0.1.0"
-
-[[package]]
-name = "yasmani-game"
-version = "0.1.0"
-dependencies = [
- "yasmani-core",
- "yasmani-formats",
- "yasmani-loader",
- "memchr",
- "thiserror",
- "tracing",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "yasmani-gpu"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "yasmani-formats",
- "yasmani-pipeline",
- "yasmani-shader",
- "yasmani-simd",
- "mimalloc",
- "tempfile",
- "tracing",
- "windows",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "yasmani-hle"
-version = "0.1.0"
-dependencies = [
- "yasmani-core",
- "yasmani-formats",
- "yasmani-gpu",
- "yasmani-loader",
- "yasmani-pe",
- "yasmani-simd",
- "opus-pure",
- "tempfile",
- "tracing",
- "tracing-subscriber",
- "windows",
- "windows-core",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "yasmani-loader"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "yasmani-core",
- "yasmani-pe",
- "tempfile",
- "thiserror",
- "tracing",
- "windows-sys",
-]
-
-[[package]]
-name = "yasmani-pe"
-version = "0.1.0"
-dependencies = [
- "object",
- "thiserror",
-]
-
-[[package]]
-name = "yasmani-pipeline"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "blake3",
- "yasmani-core",
- "tempfile",
- "tracing",
-]
-
-[[package]]
-name = "yasmani-shader"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "thiserror",
- "windows",
- "windows-sys",
- "zlib-rs",
-]
-
-[[package]]
-name = "yasmani-simd"
-version = "0.1.0"
-dependencies = [
- "tracing",
-]
-
-[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -936,6 +797,145 @@ dependencies = [
  "anyhow",
  "clap",
  "walkdir",
+]
+
+[[package]]
+name = "yasmani"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "memchr",
+ "tempfile",
+ "walkdir",
+ "windows-sys",
+ "yasmani-core",
+ "yasmani-formats",
+ "yasmani-game",
+ "yasmani-hle",
+ "yasmani-loader",
+ "yasmani-pe",
+ "yasmani-shader",
+]
+
+[[package]]
+name = "yasmani-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "toml",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "yasmani-formats"
+version = "0.1.0"
+
+[[package]]
+name = "yasmani-game"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "thiserror",
+ "tracing",
+ "windows-sys",
+ "yasmani-core",
+ "yasmani-formats",
+ "yasmani-loader",
+ "zlib-rs",
+]
+
+[[package]]
+name = "yasmani-gpu"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "mimalloc",
+ "tempfile",
+ "tracing",
+ "windows",
+ "windows-sys",
+ "yasmani-formats",
+ "yasmani-pipeline",
+ "yasmani-shader",
+ "yasmani-simd",
+ "zlib-rs",
+]
+
+[[package]]
+name = "yasmani-hle"
+version = "0.1.0"
+dependencies = [
+ "opus-pure",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "windows",
+ "windows-core",
+ "windows-sys",
+ "yasmani-core",
+ "yasmani-formats",
+ "yasmani-gpu",
+ "yasmani-loader",
+ "yasmani-pe",
+ "yasmani-simd",
+ "zlib-rs",
+]
+
+[[package]]
+name = "yasmani-loader"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "windows-sys",
+ "yasmani-core",
+ "yasmani-pe",
+]
+
+[[package]]
+name = "yasmani-pe"
+version = "0.1.0"
+dependencies = [
+ "object",
+ "thiserror",
+]
+
+[[package]]
+name = "yasmani-pipeline"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "tempfile",
+ "tracing",
+ "yasmani-core",
+]
+
+[[package]]
+name = "yasmani-shader"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "thiserror",
+ "windows",
+ "windows-sys",
+ "zlib-rs",
+]
+
+[[package]]
+name = "yasmani-simd"
+version = "0.1.0"
+dependencies = [
+ "tracing",
 ]
 
 [[package]]
