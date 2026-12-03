@@ -13,16 +13,16 @@ publish = false
 
 [workspace.dependencies]
 # Internal crates
-darner-core = { path = "crates/darner-core" }
-darner-pe = { path = "crates/darner-pe" }
-darner-loader = { path = "crates/darner-loader" }
-darner-hle = { path = "crates/darner-hle" }
-darner-gpu = { path = "crates/darner-gpu" }
-darner-shader = { path = "crates/darner-shader" }
-darner-formats = { path = "crates/darner-formats" }
-darner-pipeline = { path = "crates/darner-pipeline" }
-darner-game = { path = "crates/darner-game" }
-darner-simd = { path = "crates/darner-simd" }
+yasmani-core = { path = "crates/yasmani-core" }
+yasmani-pe = { path = "crates/yasmani-pe" }
+yasmani-loader = { path = "crates/yasmani-loader" }
+yasmani-hle = { path = "crates/yasmani-hle" }
+yasmani-gpu = { path = "crates/yasmani-gpu" }
+yasmani-shader = { path = "crates/yasmani-shader" }
+yasmani-formats = { path = "crates/yasmani-formats" }
+yasmani-pipeline = { path = "crates/yasmani-pipeline" }
+yasmani-game = { path = "crates/yasmani-game" }
+yasmani-simd = { path = "crates/yasmani-simd" }
 
 # External crates
 anyhow = "1.0.104"
@@ -79,7 +79,7 @@ lto = "fat"
 codegen-units = 1
 
 # The development build: release code generation plus the `diagnostics`
-# feature (`cargo build --profile diag -p darner --features diagnostics`),
+# feature (`cargo build --profile diag -p yasmani --features diagnostics`),
 # kept in its own folder so it does not evict the plain release build. Fat LTO
 # still optimises the program as one unit; several codegen units let the
 # compile before it use every core.

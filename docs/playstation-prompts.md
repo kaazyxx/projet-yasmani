@@ -1,7 +1,7 @@
 # PlayStation button prompts
 
 The Xbox build of the title has Xbox button pictures only. With
-`DARNER_PROMPTS=playstation` its prompts show a PlayStation pad's buttons
+`YASMANI_PROMPTS=playstation` its prompts show a PlayStation pad's buttons
 instead, drawn in the colours of the title's own pictures.
 
 | Xbox | Shown as |
@@ -27,12 +27,12 @@ NOW applies a change):
 | anything else (AUTO, GAMEPAD) | the title's Xbox pictures |
 
 The keyboard settings are asked first, so MOUSE AND KEYBOARD on gives key
-caps whatever CONTROLS says. `DARNER_PROMPTS=playstation` gives the
+caps whatever CONTROLS says. `YASMANI_PROMPTS=playstation` gives the
 PlayStation buttons with any other CONTROLS setting too, for a PlayStation
-pad read through a remapper: `darner play --set DARNER_PROMPTS=playstation`,
-or `setx DARNER_PROMPTS playstation` in a command prompt, then a new window
-(`darner play` keeps `DARNER_PROMPTS` when it clears the other switches).
-`DARNER_PROMPTS=auto` gives them only when a DualSense, DualSense Edge or
+pad read through a remapper: `yasmani play --set YASMANI_PROMPTS=playstation`,
+or `setx YASMANI_PROMPTS playstation` in a command prompt, then a new window
+(`yasmani play` keeps `YASMANI_PROMPTS` when it clears the other switches).
+`YASMANI_PROMPTS=auto` gives them only when a DualSense, DualSense Edge or
 DualShock 4 is connected at the start, found in Windows' list of HID
 devices by its vendor and product id (nothing is opened; Sony headphones
 are not taken for a pad). The title reads its icon movie once, so a pad
@@ -40,12 +40,12 @@ connected later changes the prompts at the next start.
 
 ## How it works
 
-It is the key caps' mechanism (`crates/darner-game/src/prompts`), with
+It is the key caps' mechanism (`crates/yasmani-game/src/prompts`), with
 other shapes drawn. When the title's streaming store hands over its icon
 movie (a Scaleform movie of vector shapes), the hook keeps a redrawn copy in
 memory and answers the title's later requests for that movie with it.
-Darner reads and writes no file for it, the title's files stay as they
-are, and no image ships with Darner. Everything is drawn in code from
+Yasmani reads and writes no file for it, the title's files stay as they
+are, and no image ships with Yasmani. Everything is drawn in code from
 lines and arcs, into the shapes each icon already has: the hook can redraw
 a shape, give it a colour and empty it, but not add one.
 

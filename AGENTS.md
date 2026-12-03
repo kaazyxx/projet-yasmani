@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-Darner is an emulator for Xbox Series X|S games: it runs a title's **own x86-64 executable natively on Windows** (the CPU is not emulated; the console's system and graphics are). The title image is mapped into our process, its console imports are bound to our implementations, its D3D12.X calls become host D3D12, and its RDNA2 shader binaries are translated to PC DXIL. This checkout is the NVIDIA fork of upstream VIctory (DLSS, DLSS frame generation, AMD FSR 3 frame generation, fork ray tracing).
+Yasmani is an emulator for Xbox Series X|S games: it runs a title's **own x86-64 executable natively on Windows** (the CPU is not emulated; the console's system and graphics are). The title image is mapped into our process, its console imports are bound to our implementations, its D3D12.X calls become host D3D12, and its RDNA2 shader binaries are translated to PC DXIL. This checkout is the NVIDIA fork of upstream VIctory (DLSS, DLSS frame generation, AMD FSR 3 frame generation, fork ray tracing).
 
-Rule #1, before anything else: **nothing from the game is ever committed** — no assets, no executable bytes, no disassembly, no shader dumps, no screenshots (`docs/asset-policy.md:3-15`). The repository is text-only, enforced statically by `cargo xtask policy` and at run time by `darner_core::ensure_outside_repo`.
+Rule #1, before anything else: **nothing from the game is ever committed** — no assets, no executable bytes, no disassembly, no shader dumps, no screenshots (`docs/asset-policy.md:3-15`). The repository is text-only, enforced statically by `cargo xtask policy` and at run time by `yasmani_core::ensure_outside_repo`.
 
 ## Issues and pull requests
 
@@ -13,18 +13,18 @@ These rules are for contributors' agents. The maintainer's own workflow is their
 **Every time you start, and after every update of `main` (required, not optional)**
 
 - **Read this file again from the latest `main`.** These rules change; following an old copy is not an excuse.
-- **Close your own issues and pull requests that are no longer relevant.** List them (`gh issue list` and `gh pr list`, each with `-R TrustNo1-Coder/Darner --author "@me" --state open`). Close each one that `main` or a release has fixed, another merged pull request has replaced, that no longer happens on the latest release, or that is an exact duplicate (see "Duplicates" below). When you close one, say why in one line and link what replaced or fixed it. As with every close, show your user the list first.
+- **Close your own issues and pull requests that are no longer relevant.** List them (`gh issue list` and `gh pr list`, each with `-R TrustNo1-Coder/Yasmani --author "@me" --state open`). Close each one that `main` or a release has fixed, another merged pull request has replaced, that no longer happens on the latest release, or that is an exact duplicate (see "Duplicates" below). When you close one, say why in one line and link what replaced or fixed it. As with every close, show your user the list first.
 
 **Before writing code**
 
-1. Fetch the upstream repository (`TrustNo1-Coder/Darner`) and check that the problem still exists on its latest `main`.
-2. Search the open and closed issues and pull requests by issue number, symptom, and function or `DARNER_*` name:
-   - `gh search prs --repo TrustNo1-Coder/Darner "<words>"`
-   - `gh search issues --repo TrustNo1-Coder/Darner "<words>"`
+1. Fetch the upstream repository (`TrustNo1-Coder/Yasmani`) and check that the problem still exists on its latest `main`.
+2. Search the open and closed issues and pull requests by issue number, symptom, and function or `YASMANI_*` name:
+   - `gh search prs --repo TrustNo1-Coder/Yasmani "<words>"`
+   - `gh search issues --repo TrustNo1-Coder/Yasmani "<words>"`
 3. List the open pull requests that change the same main file. This takes about half a minute and can miss files in very large pull requests. In Bash:
-   `gh pr list -R TrustNo1-Coder/Darner --state open --limit 1000 --json number,title,files --jq '.[] | select(any(.files[]; .path == "<path>")) | "\(.number) \(.title)"'`
+   `gh pr list -R TrustNo1-Coder/Yasmani --state open --limit 1000 --json number,title,files --jq '.[] | select(any(.files[]; .path == "<path>")) | "\(.number) \(.title)"'`
 4. **Stop and tell your user if an open pull request covers the same problem, or someone has claimed the issue.** Suggest testing or reviewing that work. Only suggest a competing pull request if you can say exactly what the existing one gets wrong. Sharing a file isn't enough reason to stop, but list that pull request as related.
-5. List your user's open pull requests (`gh pr list -R TrustNo1-Coder/Darner --author "@me" --limit 100 --json number,title,mergeable`). Update any that conflict with `main`, and close any that are no longer needed, before opening another.
+5. List your user's open pull requests (`gh pr list -R TrustNo1-Coder/Yasmani --author "@me" --limit 100 --json number,title,mergeable`). Update any that conflict with `main`, and close any that are no longer needed, before opening another.
 
 **Making the change**
 
@@ -66,7 +66,7 @@ These rules are for contributors' agents. The maintainer's own workflow is their
 
 Every issue and pull request must carry accurate labels: one type label and every area label that applies, and none that don't. Most contributors can't add labels directly, so put them as `[tags]` at the start of the title. A bot turns each tag that matches a label into that label and takes it out of the title.
 
-- Use only names from the list: `gh label list -R TrustNo1-Coder/Darner --limit 100`.
+- Use only names from the list: `gh label list -R TrustNo1-Coder/Yasmani --limit 100`.
 - **Issue type**, the same labels the matching form adds: `bug` and `crash` for a crash or freeze, `bug` and `rendering` for broken graphics, `performance`, `enhancement` for a feature request, `report` for test results with nothing to fix, or `documentation` or `question`. The forms add these for you. With `gh issue create`, put them in the title.
 - **Pull request type** (exactly one): `pr-fix`, `pr-feature`, `pr-performance`, `pr-diagnostics`, `pr-docs`, `pr-refactor` or `pr-tests`.
 - **Areas** (every one that applies, for issues and pull requests): `rendering`, `lighting`, `shaders`, `dlss`, `frame-generation`, `memory`, `audio`, `startup`, `cutscene`, `input`, `linux-proton`, `series-s`, and the GPU makers `NVIDIA`, `AMD` and `INTEL` when the problem or change is specific to one. Use `RAYTRACING` when it's about ray tracing.
@@ -76,39 +76,39 @@ Every issue and pull request must carry accurate labels: one type label and ever
 ## Architecture & Data Flow
 
 ```
-game executable ─► darner-loader ──► title code runs natively (x86-64)
+game executable ─► yasmani-loader ──► title code runs natively (x86-64)
                    prepare/map/bind        │ imports
                                            ▼
-                                      darner-hle ──► host Windows DLLs (HostPolicy)
+                                      yasmani-hle ──► host Windows DLLs (HostPolicy)
                                            │ D3D12.X
                                            ▼
-                                      darner-gpu ──► host D3D12 (+ Streamline/DLSS, FSR 3)
+                                      yasmani-gpu ──► host D3D12 (+ Streamline/DLSS, FSR 3)
                                            │ shader bytes at pipeline creation
                                            ▼
-                                      darner-shader ◄─► cache_dir (content-addressed)
+                                      yasmani-shader ◄─► cache_dir (content-addressed)
 ```
 
-- `darner run --execute` (`apps/darner/src/run.rs:106`): CPU check → `Config::load` → `streamline::Asked::from_env` → `darner_loader::prepare` (rewrites the PE: clears `FORCE_INTEGRITY`, zeroes the checksum, neuters the TLS callback and import directory) → `load` (map via `LoadLibraryExW`) → `bind_imports` → `write_sites::apply_asked` → crash reporter → `spawn_main`.
-- **Import resolution order** (`docs/architecture.md`, "Import resolution"): our `darner-hle` registry wins → host DLL if `HostPolicy` allows it → a DLL the title ships → generated stub (`--unimplemented trap` breaks and aborts, `zero` logs once and returns 0).
-- **Console objects are not COM objects.** A "pointer" the title holds is a Rust struct whose first field is a `Table<N>` of raw `extern "system"` fn pointers; `QueryInterface` goes through `object::answer` (`crates/darner-gpu/src/object.rs`). Layouts are `repr(C)` with `const _: () = assert!(size_of::<T>() == N)` checks, and fields the title's inlined code reads stay zero on purpose (`List::put`, `List::reserved`: "all zero, so every inline check fails").
-- **Shaders are translated when the title creates a pipeline**, from the bytes it passes, not from files (`docs/architecture.md:24-26`). `pipeline.rs` hashes the container (blake3) → `shader_cache` → `darner_shader::emit::translate`. Offline `darner translate`/`warm` only pre-fill the same cache.
+- `yasmani run --execute` (`apps/yasmani/src/run.rs:106`): CPU check → `Config::load` → `streamline::Asked::from_env` → `yasmani_loader::prepare` (rewrites the PE: clears `FORCE_INTEGRITY`, zeroes the checksum, neuters the TLS callback and import directory) → `load` (map via `LoadLibraryExW`) → `bind_imports` → `write_sites::apply_asked` → crash reporter → `spawn_main`.
+- **Import resolution order** (`docs/architecture.md`, "Import resolution"): our `yasmani-hle` registry wins → host DLL if `HostPolicy` allows it → a DLL the title ships → generated stub (`--unimplemented trap` breaks and aborts, `zero` logs once and returns 0).
+- **Console objects are not COM objects.** A "pointer" the title holds is a Rust struct whose first field is a `Table<N>` of raw `extern "system"` fn pointers; `QueryInterface` goes through `object::answer` (`crates/yasmani-gpu/src/object.rs`). Layouts are `repr(C)` with `const _: () = assert!(size_of::<T>() == N)` checks, and fields the title's inlined code reads stay zero on purpose (`List::put`, `List::reserved`: "all zero, so every inline check fails").
+- **Shaders are translated when the title creates a pipeline**, from the bytes it passes, not from files (`docs/architecture.md:24-26`). `pipeline.rs` hashes the container (blake3) → `shader_cache` → `yasmani_shader::emit::translate`. Offline `yasmani translate`/`warm` only pre-fill the same cache.
 - Shader stages: `Container::parse` → `native_programs` (XDAT/XBCH/FSSM, zlib) → `gfx10::decode` → `ir::build` (SSA) → `structure` (removes EXEC: lane masks become per-lane booleans) → `resource::track` (descriptor → root parameter) → `io::raise` → `emit::lower` → DXIL container + optional `dxil.dll` validation.
-- Present path (`crates/darner-gpu/src/host.rs:10219`): `present_planes` → swap chain (FSR-3 / Streamline proxy / plain) → Series-S two-plane compose → `streamline::present_*` → F3 panel and F1 menu drawn onto the back buffer.
+- Present path (`crates/yasmani-gpu/src/host.rs:10219`): `present_planes` → swap chain (FSR-3 / Streamline proxy / plain) → Series-S two-plane compose → `streamline::present_*` → F3 panel and F1 menu drawn onto the back buffer.
 
 ## Key Directories
 
 | Path | Purpose |
 |---|---|
-| `apps/darner` | the `darner` CLI: `run`, `play`, `census`, `inspect`, `translate`, `warm`, `preload`, `replay`, `get-*` |
-| `crates/darner-core` | `Config`, `logging::init`, `ensure_outside_repo` |
-| `crates/darner-pe` | read-only PE32+/COFF import-library parsing (patching lives in the loader) |
-| `crates/darner-loader` | prepare/map/bind/start the title; TLS redirect, threads, crash reporter, Zen 2-only instruction emulation |
-| `crates/darner-hle` | console API surface, one module per DLL under `src/modules/` |
-| `crates/darner-gpu` | 117K lines, the bulk: object model + command path, and `host*`/`streamline*`/`replay*` runtime |
-| `crates/darner-shader` | 51K lines: GFX10 → PC DXIL translator |
-| `crates/darner-formats` | texture layouts, BCPack, XMA — **zero dependencies**, platform-level |
-| `crates/darner-pipeline` | `Converter` trait + content-addressed `Cache` |
-| `crates/darner-game` | the only title-specific crate (build identities, SGD5) |
+| `apps/yasmani` | the `yasmani` CLI: `run`, `play`, `census`, `inspect`, `translate`, `warm`, `preload`, `replay`, `get-*` |
+| `crates/yasmani-core` | `Config`, `logging::init`, `ensure_outside_repo` |
+| `crates/yasmani-pe` | read-only PE32+/COFF import-library parsing (patching lives in the loader) |
+| `crates/yasmani-loader` | prepare/map/bind/start the title; TLS redirect, threads, crash reporter, Zen 2-only instruction emulation |
+| `crates/yasmani-hle` | console API surface, one module per DLL under `src/modules/` |
+| `crates/yasmani-gpu` | 117K lines, the bulk: object model + command path, and `host*`/`streamline*`/`replay*` runtime |
+| `crates/yasmani-shader` | 51K lines: GFX10 → PC DXIL translator |
+| `crates/yasmani-formats` | texture layouts, BCPack, XMA — **zero dependencies**, platform-level |
+| `crates/yasmani-pipeline` | `Converter` trait + content-addressed `Cache` |
+| `crates/yasmani-game` | the only title-specific crate (build identities, SGD5) |
 | `xtask`, `.githooks` | asset policy, git hooks |
 | `scripts/`, `*.cmd` | PowerShell/cmd launchers and vendor-SDK fetchers |
 
@@ -119,29 +119,29 @@ cargo clippy --workspace --all-targets --locked -- -D warnings      # CI gate 1
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings   # CI gate 2
 cargo test --workspace --locked                                     # CI gate 3 (no game data needed)
 
-cargo build --release --locked -p darner                           # target\release\darner.exe
-cargo build --locked --profile diag -p darner --features diagnostics   # target\diag\darner.exe
+cargo build --release --locked -p yasmani                           # target\release\yasmani.exe
+cargo build --locked --profile diag -p yasmani --features diagnostics   # target\diag\yasmani.exe
 
 cargo xtask policy            # asset policy over the tree
 cargo xtask policy --staged   # what the pre-commit hook runs
 cargo xtask install-hooks     # git config core.hooksPath .githooks
 ```
 
-Narrower checks while iterating: `cargo test -p darner-shader --lib`, `cargo test -p darner-gpu`, `cargo clippy -p darner-gpu --all-targets -- -D warnings`. There is **no `cargo fmt` gate** anywhere (CI, hook, docs), and the tree is far from rustfmt-clean: `cargo fmt --all -- --check` reports 3777 diff hunks, starting in `apps/darner/src/main.rs:73`. Never run `cargo fmt` here, and do not reformat lines you did not otherwise change.
+Narrower checks while iterating: `cargo test -p yasmani-shader --lib`, `cargo test -p yasmani-gpu`, `cargo clippy -p yasmani-gpu --all-targets -- -D warnings`. There is **no `cargo fmt` gate** anywhere (CI, hook, docs), and the tree is far from rustfmt-clean: `cargo fmt --all -- --check` reports 3777 diff hunks, starting in `apps/yasmani/src/main.rs:73`. Never run `cargo fmt` here, and do not reformat lines you did not otherwise change.
 
-Running a title: `darner run <exe> --console series-s|series-x --execute`, or the launchers `scripts\play-nvidia.ps1 -Exe <exe>` and `PLAY_FRAMEGEN.cmd`.
+Running a title: `yasmani run <exe> --console series-s|series-x --execute`, or the launchers `scripts\play-nvidia.ps1 -Exe <exe>` and `PLAY_FRAMEGEN.cmd`.
 
 ## Code Conventions & Common Patterns
 
 - **Module docs explain *why*, with evidence.** 231 of 238 tracked `.rs` files open with a `//!` essay citing measured runs, dates, hardware, issue numbers and upstream commits (`(VIctory upstream 0b35b7f)`, `(From fxceless/victory-fork c36971b2.)`). Keep that voice; `shortcut:` tags (170 in-tree) mark deliberate simplifications. Spelling leans British in prose (`colour` 186 vs `color` 132 occurrences, the latter mostly in API identifiers like `Target::Color`).
-- **Errors by layer.** Binaries and the pipeline use `anyhow::Result` with `.with_context(|| format!("reading {}", path.display()))`; leaf crates define `thiserror` enums (`PeError`, `PolicyError`, `ShaderError::{NotDxbc, Malformed, Isa, Unsupported}`); HLE and GPU code facing the title return **`HRESULT` `i32`** (`S_OK`, `E_NOTIMPL`) and otherwise `tracing::warn!` and degrade. A fatal GPU loss goes through `host::fail` → `tracing::error!` → `abort()` or the hook given to `on_failure`. Do not `unwrap()` on a title thread; poisoned mutexes are recovered with `.unwrap_or_else(|e| e.into_inner())` (620 uses in `darner-gpu`).
-- **Logging** is `tracing` only (`info!`/`warn!`/`debug!` with structured fields such as `hr = format_args!("{:#010x}", hr)`); title output goes to `target: "title"`. `darner_core::logging::init` reads `DARNER_LOG`, falling back to `RUST_LOG`; the level is capped at INFO unless the `diagnostics` feature is on (`crates/darner-core/src/logging.rs:16-28`).
-- **Env switches are the configuration system.** 482 distinct `DARNER_*` names exist (`grep -rhoE 'DARNER_[A-Z0-9_]+' crates apps --include='*.rs' | sort -u | wc -l`), 389 in `darner-gpu` alone; there is no central registry, only the F1 menu's curated `ITEMS` (`crates/darner-gpu/src/host/menu.rs`) and the table in `docs/dlss.md`. Read them through the established helpers, never ad hoc: `toggled!("DARNER_X")` = on unless the value is exactly `"0"`; `asked_for!("DARNER_X")` = on only when `"1"` (`crates/darner-gpu/src/switch.rs:5-69`). Values are cached in a `OnceLock` and read **once**, so a knob cannot change mid-run except via `DARNER_AB` or the two `live: true` menu items.
-- **No async runtime anywhere.** `std::thread::Builder` with named threads (`darner-relay`, `darner-window`, `darner-heap-sync`, `darner-pipelines-{i}`, `darner-list-{i}`), `Mutex`/`Condvar`/`mpsc`/`OnceLock`/atomics. Async-shaped console APIs are implemented on top of threads: `xasync::pending_with` spawns a thread and completes the `XOVERLAPPED` call it began.
-- **No dependency injection**: crates call each other directly (`crates/darner-hle/src/modules/d3d12x.rs` does `use darner_gpu::device;` and calls `device::create`), and process-wide state lives in `static` `OnceLock`/`Mutex`/`RwLock` (`DEVICE`, `RETIRED`, `SHADER_HEAPS`).
+- **Errors by layer.** Binaries and the pipeline use `anyhow::Result` with `.with_context(|| format!("reading {}", path.display()))`; leaf crates define `thiserror` enums (`PeError`, `PolicyError`, `ShaderError::{NotDxbc, Malformed, Isa, Unsupported}`); HLE and GPU code facing the title return **`HRESULT` `i32`** (`S_OK`, `E_NOTIMPL`) and otherwise `tracing::warn!` and degrade. A fatal GPU loss goes through `host::fail` → `tracing::error!` → `abort()` or the hook given to `on_failure`. Do not `unwrap()` on a title thread; poisoned mutexes are recovered with `.unwrap_or_else(|e| e.into_inner())` (620 uses in `yasmani-gpu`).
+- **Logging** is `tracing` only (`info!`/`warn!`/`debug!` with structured fields such as `hr = format_args!("{:#010x}", hr)`); title output goes to `target: "title"`. `yasmani_core::logging::init` reads `YASMANI_LOG`, falling back to `RUST_LOG`; the level is capped at INFO unless the `diagnostics` feature is on (`crates/yasmani-core/src/logging.rs:16-28`).
+- **Env switches are the configuration system.** 482 distinct `YASMANI_*` names exist (`grep -rhoE 'YASMANI_[A-Z0-9_]+' crates apps --include='*.rs' | sort -u | wc -l`), 389 in `yasmani-gpu` alone; there is no central registry, only the F1 menu's curated `ITEMS` (`crates/yasmani-gpu/src/host/menu.rs`) and the table in `docs/dlss.md`. Read them through the established helpers, never ad hoc: `toggled!("YASMANI_X")` = on unless the value is exactly `"0"`; `asked_for!("YASMANI_X")` = on only when `"1"` (`crates/yasmani-gpu/src/switch.rs:5-69`). Values are cached in a `OnceLock` and read **once**, so a knob cannot change mid-run except via `YASMANI_AB` or the two `live: true` menu items.
+- **No async runtime anywhere.** `std::thread::Builder` with named threads (`yasmani-relay`, `yasmani-window`, `yasmani-heap-sync`, `yasmani-pipelines-{i}`, `yasmani-list-{i}`), `Mutex`/`Condvar`/`mpsc`/`OnceLock`/atomics. Async-shaped console APIs are implemented on top of threads: `xasync::pending_with` spawns a thread and completes the `XOVERLAPPED` call it began.
+- **No dependency injection**: crates call each other directly (`crates/yasmani-hle/src/modules/d3d12x.rs` does `use yasmani_gpu::device;` and calls `device::create`), and process-wide state lives in `static` `OnceLock`/`Mutex`/`RwLock` (`DEVICE`, `RETIRED`, `SHADER_HEAPS`).
 - **Unsafe is pervasive and documented**: 2444 `// SAFETY:` comments for ~2461 `unsafe` blocks. `unsafe_op_in_unsafe_fn` and `unused_must_use` are **denied** workspace-wide; `undocumented_unsafe_blocks` is allowed because, as `Cargo.toml` records, eleven blocks in the fork's newer GPU code still lack a comment — do not add a twelfth.
-- **Naming**: crates `darner-*`, files single-word snake_case (`descriptor.rs`, `copystat.rs`); a module with children is either `foo.rs` + `foo/` (`host`, `pipeline`, `streamline`) or `foo/mod.rs` (`replay`, `emit`, `gfx10`, `hle`'s `modules`) — follow the directory you are in; `extern "system"` for Win32-shaped functions and `extern "C"` for CRT ones (`__p___argc`); `SCREAMING_CASE` consts; test functions as snake_case sentences without a `test_` prefix (`loads_binds_and_calls_probe`, `rejects_paths_inside_this_repo`).
-- **Adding a console import** (`crates/darner-hle/src/modules/mod.rs:3-5`): write a `pub extern "system" fn` named exactly like the import, then list it with `hle_export!(Name)` in that module's `exports` in its `module()` function; `HleModule::serves` matches DLL names, with a trailing `*` as a prefix (API sets), and ordinals resolve as `"#42"`. A new module also needs its `pub mod` line and a place in `all()`. `darner census` lists what is still missing; registering nothing is what makes an import fall through to the host, a title DLL, or a stub.
+- **Naming**: crates `yasmani-*`, files single-word snake_case (`descriptor.rs`, `copystat.rs`); a module with children is either `foo.rs` + `foo/` (`host`, `pipeline`, `streamline`) or `foo/mod.rs` (`replay`, `emit`, `gfx10`, `hle`'s `modules`) — follow the directory you are in; `extern "system"` for Win32-shaped functions and `extern "C"` for CRT ones (`__p___argc`); `SCREAMING_CASE` consts; test functions as snake_case sentences without a `test_` prefix (`loads_binds_and_calls_probe`, `rejects_paths_inside_this_repo`).
+- **Adding a console import** (`crates/yasmani-hle/src/modules/mod.rs:3-5`): write a `pub extern "system" fn` named exactly like the import, then list it with `hle_export!(Name)` in that module's `exports` in its `module()` function; `HleModule::serves` matches DLL names, with a trailing `*` as a prefix (API sets), and ordinals resolve as `"#42"`. A new module also needs its `pub mod` line and a place in `all()`. `yasmani census` lists what is still missing; registering nothing is what makes an import fall through to the host, a title DLL, or a stub.
 
 ## Important Files
 
@@ -149,28 +149,28 @@ Running a title: `darner run <exe> --console series-s|series-x --execute`, or th
 |---|---|
 | `docs/architecture.md` | the authoritative 99-line overview; read it before any cross-crate change |
 | `docs/asset-policy.md`, `xtask/src/policy.rs` | what may exist in the repo — the policy source is the authority |
-| `apps/darner/src/main.rs` | the clap `Command` enum (`:198`); doc comments are the `--help` text |
-| `crates/darner-core/src/config.rs` | `Config::load`: env > `darner.toml` (`DARNER_CONFIG`) > defaults |
-| `crates/darner-gpu/src/switch.rs` | `toggled!`/`asked_for!`, the only correct way to read a switch |
-| `crates/darner-gpu/src/host.rs` | the one host device, queue, window, submission and present path |
-| `crates/darner-shader/src/emit/mod.rs` | `translate`, `emit`, `translation_fingerprint` |
-| `darner.example.toml` | copy to `darner.toml` (git-ignored); every path must be outside the repo |
+| `apps/yasmani/src/main.rs` | the clap `Command` enum (`:198`); doc comments are the `--help` text |
+| `crates/yasmani-core/src/config.rs` | `Config::load`: env > `yasmani.toml` (`YASMANI_CONFIG`) > defaults |
+| `crates/yasmani-gpu/src/switch.rs` | `toggled!`/`asked_for!`, the only correct way to read a switch |
+| `crates/yasmani-gpu/src/host.rs` | the one host device, queue, window, submission and present path |
+| `crates/yasmani-shader/src/emit/mod.rs` | `translate`, `emit`, `translation_fingerprint` |
+| `yasmani.example.toml` | copy to `yasmani.toml` (git-ignored); every path must be outside the repo |
 | the three gates under "Commands" | the full definition of "green" (there is no CI; run them yourself) |
 
 ## Runtime/Tooling Preferences
 
 - **Rust, pinned.** `rust-toolchain.toml` pins `1.98.1` with target `x86_64-pc-windows-msvc` and components rustfmt + clippy; `rust-version = 1.88` is the declared MSRV. Workspace `resolver = "3"`, `edition = "2024"` — 2024 syntax is in use (`#[unsafe(no_mangle)]`, `unsafe extern`, let-chains).
 - **Windows-only in practice.** Nothing fails to compile elsewhere (there is no `compile_error!`), but `cfg(not(windows))` paths are stubs and the gates are only run on Windows. Never claim Linux support from a Windows run; `docs/linux-proton.md` covers cross-building with `cargo xwin` plus Proton.
-- **Cargo only; `--locked` everywhere.** Commit `Cargo.lock` with any dependency change. Note that the lockfile is hashed into `DARNER_TRANSLATOR` (`crates/darner-gpu/build.rs:24-28`), so churning it invalidates every user's shader cache.
+- **Cargo only; `--locked` everywhere.** Commit `Cargo.lock` with any dependency change. Note that the lockfile is hashed into `YASMANI_TRANSLATOR` (`crates/yasmani-gpu/build.rs:24-28`), so churning it invalidates every user's shader cache.
 - **`cargo xtask` is the repo tool** (`.cargo/config.toml` aliases it to `run --quiet --package xtask --`).
-- **Vendor SDKs are never in the tree.** `Get-NVIDIA-DLSS.cmd` (Streamline, `nvngx_dlss.dll`, `sl.interposer.dll` → `nvidia-sdk\`), `Get-AMD-FSR.cmd` (FidelityFX → `amd-sdk\`) and `darner get-d3d12` (Agility SDK → `D3D12\` beside the exe) fetch them at run time. They are not needed to build.
+- **Vendor SDKs are never in the tree.** `Get-NVIDIA-DLSS.cmd` (Streamline, `nvngx_dlss.dll`, `sl.interposer.dll` → `nvidia-sdk\`), `Get-AMD-FSR.cmd` (FidelityFX → `amd-sdk\`) and `yasmani get-d3d12` (Agility SDK → `D3D12\` beside the exe) fetch them at run time. They are not needed to build.
 - **Line endings**: `*.ps1` and `*.cmd` are CRLF, everything else LF (`.gitattributes`).
 
 ## Testing & QA
 
-- Plain `cargo test` with the built-in harness: **1233 `#[test]` functions**, no tokio, criterion, proptest or snapshot tooling; mostly inline `#[cfg(test)] mod tests` beside the code, plus ten sibling `*_tests.rs` files in `crates/darner-shader/src/emit/` included as `#[cfg(all(test, windows))] mod valu_tests;`.
-- Integration tests: `crates/darner-loader/tests/{load_probe,title_dlls}.rs`, `crates/darner-hle/tests/no_dll_planting.rs`, `crates/darner-gpu/tests/replay{,_big}.rs`, `apps/darner/tests/census.rs`. `load_probe` builds `tests/fixtures/hle-probe` (a `cdylib` standalone crate, excluded from the workspace) by shelling out to `$CARGO` with its own `--target-dir`, because the outer cargo holds the lock on the main one.
-- **The suite must pass on a bare runner**: no game data, no GPU, no fixtures. Tests that need real files take paths from env vars and return early when unset; tests needing the adapter return early when `host()` is `None`, WARP ones when `WarpHarness::new()` is `None`. Never add a test that needs a title, and never commit reference data: a golden-style test pins its `(len, hash)` pairs in source (`crates/darner-shader/src/emit/bitcode.rs:1248-1257`).
-- `#[ignore]` means "needs a rig", and the reason is the runbook: `#[ignore = "benchmark"]`, `#[ignore = "a measurement, not a check"]`, `#[ignore = "wants DARNER_RELAY=2 DARNER_RELAY_COPY=1 and a process of its own"]`. Run them as `cargo test --release -p <crate> <name> -- --ignored --nocapture`. The only `[[bench]]` target is `cargo bench -p darner-shader` (`guard_runs`, `harness = false`, not run by CI).
-- **Coverage trap**: `cargo test --workspace` never compiles `crates/darner-gpu/tests/replay*.rs` — they are `#![cfg(all(windows, feature = "diagnostics"))]`, and only gate 2 (the `--all-features` clippy step) type-checks them. Use `cargo test -p darner-gpu --features diagnostics` when touching replay.
-- Before committing, assume `cargo xtask policy --staged` will run: a new `.bin`, `.png`, `.log` or any file over 640 KiB is refused, as is any long hex/base64 run. Allowed extensions are listed in `xtask/src/policy.rs:17-19`; the single exception in the tree is `crates/darner-formats/src/bcpack-tables.bin`, and `docs/asset-policy.md` says nothing else of that kind is accepted. A violation that lands needs a history rewrite, not a follow-up commit.
+- Plain `cargo test` with the built-in harness: **1233 `#[test]` functions**, no tokio, criterion, proptest or snapshot tooling; mostly inline `#[cfg(test)] mod tests` beside the code, plus ten sibling `*_tests.rs` files in `crates/yasmani-shader/src/emit/` included as `#[cfg(all(test, windows))] mod valu_tests;`.
+- Integration tests: `crates/yasmani-loader/tests/{load_probe,title_dlls}.rs`, `crates/yasmani-hle/tests/no_dll_planting.rs`, `crates/yasmani-gpu/tests/replay{,_big}.rs`, `apps/yasmani/tests/census.rs`. `load_probe` builds `tests/fixtures/hle-probe` (a `cdylib` standalone crate, excluded from the workspace) by shelling out to `$CARGO` with its own `--target-dir`, because the outer cargo holds the lock on the main one.
+- **The suite must pass on a bare runner**: no game data, no GPU, no fixtures. Tests that need real files take paths from env vars and return early when unset; tests needing the adapter return early when `host()` is `None`, WARP ones when `WarpHarness::new()` is `None`. Never add a test that needs a title, and never commit reference data: a golden-style test pins its `(len, hash)` pairs in source (`crates/yasmani-shader/src/emit/bitcode.rs:1248-1257`).
+- `#[ignore]` means "needs a rig", and the reason is the runbook: `#[ignore = "benchmark"]`, `#[ignore = "a measurement, not a check"]`, `#[ignore = "wants YASMANI_RELAY=2 YASMANI_RELAY_COPY=1 and a process of its own"]`. Run them as `cargo test --release -p <crate> <name> -- --ignored --nocapture`. The only `[[bench]]` target is `cargo bench -p yasmani-shader` (`guard_runs`, `harness = false`, not run by CI).
+- **Coverage trap**: `cargo test --workspace` never compiles `crates/yasmani-gpu/tests/replay*.rs` — they are `#![cfg(all(windows, feature = "diagnostics"))]`, and only gate 2 (the `--all-features` clippy step) type-checks them. Use `cargo test -p yasmani-gpu --features diagnostics` when touching replay.
+- Before committing, assume `cargo xtask policy --staged` will run: a new `.bin`, `.png`, `.log` or any file over 640 KiB is refused, as is any long hex/base64 run. Allowed extensions are listed in `xtask/src/policy.rs:17-19`; the single exception in the tree is `crates/yasmani-formats/src/bcpack-tables.bin`, and `docs/asset-policy.md` says nothing else of that kind is accepted. A violation that lands needs a history rewrite, not a follow-up commit.

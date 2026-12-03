@@ -1,4 +1,4 @@
-# One-click start on TrustNo1-Coder/Darner: DLSS Super Resolution and frame
+# One-click start on TrustNo1-Coder/Yasmani: DLSS Super Resolution and frame
 # generation (DLSS's on RTX 40 and later, AMD's FSR 3 on the cards before it).
 # PLAY_FRAMEGEN.cmd runs this. What it does, in order:
 #   1. finds the game folder (game_dir.txt in the repository folder, else a search of every drive)
@@ -64,11 +64,11 @@ switch ($Mode) {
     '6' { $opts = @{ Dlss = 'performance'; FrameGen = $true; Fps = 1000 }; $what = 'EXTREME: Series X 2560x1440, DLSS Performance, frame generation 2x, no cap, big pools, High priority' }
 }
 $sl = Join-Path $repo 'nvidia-sdk\Streamline\bin\x64'
-$darner = Join-Path $repo 'target\release\darner.exe'
+$yasmani = Join-Path $repo 'target\release\yasmani.exe'
 $fx = Join-Path $repo 'amd-sdk\FidelityFX\bin'
 
 # DLSS frame generation is RTX 40 and later; before it the layer falls back to AMD's FSR 3 (2x at most),
-# which needs AMD's own DLLs. The same test the layer makes (darner-gpu, streamline::dlss_framegen_card).
+# which needs AMD's own DLLs. The same test the layer makes (yasmani-gpu, streamline::dlss_framegen_card).
 function Test-DlssFrameGenCard([string]$name) {
     if (-not $name) { return $false }
     $u = $name.ToUpperInvariant()
@@ -81,10 +81,10 @@ $gpuName = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue 
 # because play-nvidia.ps1 reads that same file over anything passed to it.
 $fgType = 'auto'
 if ($env:NVIDIA_FG_TYPE -in 'auto', 'dlss', 'fsr') { $fgType = $env:NVIDIA_FG_TYPE }
-$menuFile = Join-Path $repo 'darner-settings.txt'
+$menuFile = Join-Path $repo 'yasmani-settings.txt'
 if (Test-Path -LiteralPath $menuFile) {
     foreach ($line in Get-Content -LiteralPath $menuFile) {
-        if ($line -match '^\s*DARNER_MENU_FG_TYPE\s*=\s*(\w*)' -and $Matches[1] -in 'auto', 'dlss', 'fsr') { $fgType = $Matches[1] }
+        if ($line -match '^\s*YASMANI_MENU_FG_TYPE\s*=\s*(\w*)' -and $Matches[1] -in 'auto', 'dlss', 'fsr') { $fgType = $Matches[1] }
     }
 }
 # AMD's files are wanted when FSR 3 was chosen outright, or when auto has no DLSS frame generation to use.
@@ -116,22 +116,22 @@ if ($Check) {
     Write-Host "DLSS:    $(if (Test-Path (Join-Path $sl 'sl.interposer.dll')) { 'present' } else { 'not yet (downloaded at first start)' })"
     Write-Host "GPU:     $(if ($gpuName) { $gpuName } else { 'no NVIDIA card found' })"
     Write-Host "FSR 3:   $fsrText"
-    Write-Host "built:   $(if (Test-Path $darner) { 'yes' } else { 'no (built at first start)' })"
+    Write-Host "built:   $(if (Test-Path $yasmani) { 'yes' } else { 'no (built at first start)' })"
     Write-Host "HAGS:    $hagsText"
     exit 0
 }
-if (Get-Process darner -ErrorAction SilentlyContinue) { Write-Host 'The game is already running. Close it first.'; exit 1 }
+if (Get-Process yasmani -ErrorAction SilentlyContinue) { Write-Host 'The game is already running. Close it first.'; exit 1 }
 
 # 2. Saves backup, verified file by file.
 if (-not $NoBackup) {
     # Ask the runner in the same working directory as play-nvidia.ps1 so path overrides
-    # and darner.toml select the same saves for backup and play.
+    # and yasmani.toml select the same saves for backup and play.
     Push-Location $repo
     $encoding = [Console]::OutputEncoding
     try {
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-        $config = if (Test-Path $darner) { & $darner config }
-                  else { cargo run --quiet --locked --release -p darner -- config }
+        $config = if (Test-Path $yasmani) { & $yasmani config }
+                  else { cargo run --quiet --locked --release -p yasmani -- config }
         $dataLine = $config | Select-String '^data_dir\s+: (.+)$'
         if ($LASTEXITCODE -ne 0 -or -not $dataLine) { throw 'Could not determine the save directory for backup.' }
         $src = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
@@ -141,7 +141,7 @@ if (-not $NoBackup) {
         Pop-Location
     }
     if (Test-Path -LiteralPath $src) {
-        $root = if (Test-Path 'D:\') { 'D:\darner-save-backups' } else { Join-Path $env:USERPROFILE 'darner-save-backups' }
+        $root = if (Test-Path 'D:\') { 'D:\yasmani-save-backups' } else { Join-Path $env:USERPROFILE 'yasmani-save-backups' }
         $dst = Join-Path $root ('7952987A-{0:yyyyMMdd-HHmmss}-before-nvidia' -f (Get-Date))
         New-Item -ItemType Directory -Force $root | Out-Null
         Copy-Item -LiteralPath $src -Destination $dst -Recurse -Force
@@ -181,24 +181,24 @@ if ($opts.FrameGen -and $needsFsr -and -not $hasFsr) {
 }
 if ($hagsOff) { Write-Host 'Hardware-accelerated GPU scheduling is off: frame generation will not work until it is on.' }
 
-# 4. Start (play-nvidia.ps1 builds target\release\darner.exe the first time).
-if (-not (Test-Path $darner)) { Write-Host 'First start: building the layer, a few minutes ...' }
+# 4. Start (play-nvidia.ps1 builds target\release\yasmani.exe the first time).
+if (-not (Test-Path $yasmani)) { Write-Host 'First start: building the layer, a few minutes ...' }
 Write-Host "Starting the game: $what"
 Write-Host 'In the game: F1 settings menu, F3 stats panel. Keep this window open while playing.'
-$env:DARNER_GAME_DIR = $GameDir
+$env:YASMANI_GAME_DIR = $GameDir
 $ErrorActionPreference = 'Continue'
 # foxhound reads these but play-nvidia.ps1 does not set them: AnyXboxX's worker pools for 16/24+ logical CPUs
 # (measured on an RTX 4070 SUPER: heavy scenes +22-29 %) and Vice-Tay's placed order. NVIDIA_NO_TUNE=1: leave them out.
 $cpus = [Environment]::ProcessorCount
-$more = @{ DARNER_PLACED_ORDER = '1' }
-if ($cpus -ge 24) { $more.DARNER_THIN_THREADS = '12'; $more.DARNER_UNDER_THREADS = '8'; $more.DARNER_LAND_THREADS = '8' }
-elseif ($cpus -ge 16) { $more.DARNER_THIN_THREADS = '12'; $more.DARNER_UNDER_THREADS = '8'; $more.DARNER_LAND_THREADS = '6' }
+$more = @{ YASMANI_PLACED_ORDER = '1' }
+if ($cpus -ge 24) { $more.YASMANI_THIN_THREADS = '12'; $more.YASMANI_UNDER_THREADS = '8'; $more.YASMANI_LAND_THREADS = '8' }
+elseif ($cpus -ge 16) { $more.YASMANI_THIN_THREADS = '12'; $more.YASMANI_UNDER_THREADS = '8'; $more.YASMANI_LAND_THREADS = '6' }
 # Extreme: the landing pool sat full at 8 (x6.1-6.6 of 8 in AnyXboxX's heavy scenes), one more pipeline worker.
-if (($Mode -in @('5', '6')) -and $cpus -ge 24) { $more.DARNER_LAND_THREADS = '12'; $more.DARNER_PIPELINE_WORKERS = '4' }
+if (($Mode -in @('5', '6')) -and $cpus -ge 24) { $more.YASMANI_LAND_THREADS = '12'; $more.YASMANI_PIPELINE_WORKERS = '4' }
 if ($env:NVIDIA_NO_TUNE -eq '1') { $more = @{}; Write-Host 'NVIDIA_NO_TUNE=1: default settings (no pool or placed-order tuning).' }
 else { Write-Host ("Tuning for {0} logical CPUs: {1}" -f $cpus, (($more.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' ')) }
 if ($FaceMeshFix) {
-    $more.DARNER_LEAVE_OUT = $HEAT_HAZE_HASH
+    $more.YASMANI_LEAVE_OUT = $HEAT_HAZE_HASH
     Write-Host "Face mesh relocation enabled (kept $FACE_MESH_RELOCATION_HASH; heat haze remains skipped)."
 }
 $opts.More = $more
@@ -219,7 +219,7 @@ if ($Mode -in @('5', '6')) {
         param($r)
         $end = (Get-Date).AddMinutes(15)
         while ((Get-Date) -lt $end) {
-            $p = Get-Process darner -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$r*" }
+            $p = Get-Process yasmani -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$r*" }
             if ($p) { $p | ForEach-Object { $_.PriorityClass = 'High' }; break }
             Start-Sleep -Seconds 2
         }

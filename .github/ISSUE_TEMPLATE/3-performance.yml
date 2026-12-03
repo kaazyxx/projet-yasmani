@@ -34,7 +34,7 @@ body:
   - type: input
     id: release
     attributes:
-      label: Darner release or commit
+      label: Yasmani release or commit
       description: F3 shows it on the panel (BUILD ...).
       placeholder: v2026.11.28.03
     validations:
@@ -50,8 +50,8 @@ body:
       label: Logs
       description: |
         Drag both files into this box so they are attached. Please do not paste the text of a log: long pasted logs make the page slow to load for everyone. Paste `%LOCALAPPDATA%` into the address bar of File Explorer to get there.
-        1. The play log, in `%LOCALAPPDATA%\darner\logs\`: the newest `darner-play-<date>-<time>-<number>.log`. The window shows its path at the start, on the line `Log: ...`.
-        2. The crash log: `%LOCALAPPDATA%\Darner\data\<title id>\crashes.log`, and the newest `darner-<date>-<time>-<number>.crash.log` in `%LOCALAPPDATA%\Darner\data\<title id>\temp\` if there is one from that run.
+        1. The play log, in `%LOCALAPPDATA%\yasmani\logs\`: the newest `yasmani-play-<date>-<time>-<number>.log`. The window shows its path at the start, on the line `Log: ...`.
+        2. The crash log: `%LOCALAPPDATA%\Yasmani\data\<title id>\crashes.log`, and the newest `yasmani-<date>-<time>-<number>.crash.log` in `%LOCALAPPDATA%\Yasmani\data\<title id>\temp\` if there is one from that run.
     validations:
       required: true
   - type: dropdown

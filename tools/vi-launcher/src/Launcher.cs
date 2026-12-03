@@ -1,5 +1,5 @@
 // VI Launcher: starts GTA VI (your own Xbox Series dump) with one of the
-// translation layers built on this PC (SandBar, Darner). C# 5 / .NET Framework 4,
+// translation layers built on this PC (SandBar, Yasmani). C# 5 / .NET Framework 4,
 // compiled with the csc.exe that ships with Windows (build.ps1).
 using System;
 using System.Collections.Generic;
@@ -22,7 +22,7 @@ namespace VILauncher
         public string Name;
         public string Author;
         public string Note;
-        public string Prefix;      // VICTORY_ or DARNER_
+        public string Prefix;      // VICTORY_ or YASMANI_
         public string ExeKey;      // config key of its exe
         public string DefaultExe;
         public string HomeDefault; // its home folder (settings, cache, logs)
@@ -74,10 +74,10 @@ namespace VILauncher
                 Note = "Mémoire unifiée (Resizable BAR) · ~44 ms/image mesurés ici en 720p",
                 ExeKey = "sandbar_exe", DefaultExe = Path.Combine(Downloads, @"victory-sandbar\target\release\victory.exe"),
                 HomeDefault = Path.Combine(Downloads, "sandbar-home"), Color = "#9B4DCA" },
-            new Engine { Key = "darner", Name = "Darner", Author = "TrustNo1", Prefix = "DARNER_",
-                Note = "Successeur de VIctory-NVIDIA · « Playable » sur PortWatch",
-                ExeKey = "darner_exe", DefaultExe = Path.Combine(Downloads, @"victory-darner\target\release\darner.exe"),
-                HomeDefault = Path.Combine(Local, "darner"), Color = "#E0457B" },
+            new Engine { Key = "yasmani", Name = "Projet Yasmani", Author = "kaazyxx · fork de Darner (TrustNo1)", Prefix = "YASMANI_",
+                Note = "Darner optimisé RTX 12 Go (Resizable BAR) · ~30 ms/image mesurés ici en 720p",
+                ExeKey = "yasmani_exe", DefaultExe = Path.Combine(Downloads, @"projet-yasmani\target\release\yasmani.exe"),
+                HomeDefault = Path.Combine(Local, "yasmani"), Color = "#E0457B" },
         };
 
         readonly Config cfg = new Config();
@@ -150,7 +150,7 @@ namespace VILauncher
             // Engines in the sidebar.
             var list = Find<StackPanel>("EngineList");
             foreach (var engine in engines) list.Children.Add(EngineRow(engine));
-            string picked = cfg.Get("engine", "darner");
+            string picked = cfg.Get("engine", "yasmani");
             Select(engines.FirstOrDefault(x => x.Key == picked) ?? engines[0]);
 
             Find<TextBox>("Search").TextChanged += (s, e) =>
@@ -168,7 +168,7 @@ namespace VILauncher
             Menu("OpenLogs", () => Open(Path.Combine(HomeOf(current), "logs")));
             Menu("OpenEngineSettings", () =>
             {
-                string f = Path.Combine(HomeOf(current), current.Key == "darner" ? "darner-settings.txt" : "victory-settings.txt");
+                string f = Path.Combine(HomeOf(current), current.Key == "yasmani" ? "yasmani-settings.txt" : "victory-settings.txt");
                 if (!File.Exists(f)) { Directory.CreateDirectory(HomeOf(current)); File.WriteAllText(f, ""); }
                 Process.Start("notepad.exe", "\"" + f + "\"");
             });
@@ -176,14 +176,14 @@ namespace VILauncher
             // Settings page.
             Find<TextBox>("SetGameDir").Text = GameDir;
             Find<TextBox>("SetSandbar").Text = ExeOf(engines[0]);
-            Find<TextBox>("SetDarner").Text = ExeOf(engines[1]);
+            Find<TextBox>("SetYasmani").Text = ExeOf(engines[1]);
             Find<TextBox>("SetSaves").Text = SavesDir;
             Find<CheckBox>("SetShare").IsChecked = ShareSaves;
             Find<Button>("SaveSettings").Click += (s, e) =>
             {
                 cfg.Set("game_dir", Find<TextBox>("SetGameDir").Text.Trim());
                 cfg.Set("sandbar_exe", Find<TextBox>("SetSandbar").Text.Trim());
-                cfg.Set("darner_exe", Find<TextBox>("SetDarner").Text.Trim());
+                cfg.Set("yasmani_exe", Find<TextBox>("SetYasmani").Text.Trim());
                 cfg.Set("saves_dir", Find<TextBox>("SetSaves").Text.Trim());
                 cfg.Set("share_saves", Find<CheckBox>("SetShare").IsChecked == true ? "1" : "0");
                 cfg.Save();
@@ -234,7 +234,7 @@ namespace VILauncher
 
         string SettingsFile(Engine e)
         {
-            return Path.Combine(HomeOf(e), e.Key == "darner" ? "darner-settings.txt" : "victory-settings.txt");
+            return Path.Combine(HomeOf(e), e.Key == "yasmani" ? "yasmani-settings.txt" : "victory-settings.txt");
         }
 
         static void Fill(ComboBox box, string[][] choices)
@@ -332,7 +332,7 @@ namespace VILauncher
                 "VI Launcher", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             try
             {
-                var psi = new ProcessStartInfo(ExeOf(e), e.Key == "darner" ? "clear-shaders" : "clear-shaders") { UseShellExecute = false, CreateNoWindow = true };
+                var psi = new ProcessStartInfo(ExeOf(e), e.Key == "yasmani" ? "clear-shaders" : "clear-shaders") { UseShellExecute = false, CreateNoWindow = true };
                 psi.EnvironmentVariables[e.Prefix + "HOME"] = HomeOf(e);
                 var p = Process.Start(psi);
                 p.WaitForExit(60000);
@@ -384,7 +384,7 @@ namespace VILauncher
             return row;
         }
 
-        static string InitialOf(Engine e) { return e.Key == "sandbar" ? "S" : e.Name.Substring(0, 1); }
+        static string InitialOf(Engine e) { return e.Key == "sandbar" ? "S" : e.Key == "yasmani" ? "Y" : e.Name.Substring(0, 1); }
 
         void Select(Engine e)
         {
@@ -421,7 +421,7 @@ namespace VILauncher
             Engine e = current;
             string exe = ExeOf(e);
             string game = Path.Combine(GameDir, "game_scarlett_master.exe");
-            string running = e.Key == "darner" ? "darner" : "victory";
+            string running = e.Key == "yasmani" ? "yasmani" : "victory";
             if (Process.GetProcessesByName(running).Length > 0)
             {
                 if (MessageBox.Show("Le jeu tourne déjà. En lancer un autre quand même ?", "VI Launcher",
@@ -435,7 +435,7 @@ namespace VILauncher
             };
             // `play` clears its own switches from the environment; these paths are kept.
             foreach (var key in psi.EnvironmentVariables.Keys.Cast<string>().ToList())
-                if (key.StartsWith("VICTORY_", StringComparison.OrdinalIgnoreCase) || key.StartsWith("DARNER_", StringComparison.OrdinalIgnoreCase))
+                if (key.StartsWith("VICTORY_", StringComparison.OrdinalIgnoreCase) || key.StartsWith("YASMANI_", StringComparison.OrdinalIgnoreCase))
                     psi.EnvironmentVariables.Remove(key);
             psi.EnvironmentVariables[e.Prefix + "HOME"] = HomeOf(e);
             if (ShareSaves) psi.EnvironmentVariables[e.Prefix + "DATA_DIR"] = SavesDir;

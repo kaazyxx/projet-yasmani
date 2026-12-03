@@ -27,24 +27,24 @@ In the title: about 1.3 GB coherent, 3 GB write-combined, 4 GB non-coherent, and
 
 | Switch | Effect |
 |---|---|
-| `DARNER_UNIFIED_BACK=<classes>` | copy shader writes back only for the classes named (comma list of the names above). Unset or `all`: as before |
-| `DARNER_WC_NO_BACK_MIN_BYTES=<n>` | the write-combined floor (`DARNER_WC_NO_BACK`) in bytes; takes precedence over `_MIN_KB` |
-| `DARNER_WC_PIECES=1` / `2` | with `UNIFIED_BACK`: the floor takes the write-combined pieces of copies that also cover other memory; `2` also copies outside the card's memory |
-| `DARNER_WC_NO_BACK_PC=1` | the floor also takes copies in the PC's memory |
-| `DARNER_UNIFIED_ALIAS=0` | turn off the shared-range rule below (on by default under `UNIFIED_BACK`) |
-| `DARNER_UNIFIED_ALIAS_MAX=<bytes>` | copies the shared-range rule looks at: smaller than this (1 MiB) |
-| `DARNER_UNIFIED_STATS=1` | a frame-rate log line with shader writes per class: declared, copied back, left on the host side, copied back as shared |
+| `YASMANI_UNIFIED_BACK=<classes>` | copy shader writes back only for the classes named (comma list of the names above). Unset or `all`: as before |
+| `YASMANI_WC_NO_BACK_MIN_BYTES=<n>` | the write-combined floor (`YASMANI_WC_NO_BACK`) in bytes; takes precedence over `_MIN_KB` |
+| `YASMANI_WC_PIECES=1` / `2` | with `UNIFIED_BACK`: the floor takes the write-combined pieces of copies that also cover other memory; `2` also copies outside the card's memory |
+| `YASMANI_WC_NO_BACK_PC=1` | the floor also takes copies in the PC's memory |
+| `YASMANI_UNIFIED_ALIAS=0` | turn off the shared-range rule below (on by default under `UNIFIED_BACK`) |
+| `YASMANI_UNIFIED_ALIAS_MAX=<bytes>` | copies the shared-range rule looks at: smaller than this (1 MiB) |
+| `YASMANI_UNIFIED_STATS=1` | a frame-rate log line with shader writes per class: declared, copied back, left on the host side, copied back as shared |
 
 The set measured below:
 
 ```
-DARNER_UNIFIED_BACK=wc,coherent,cpu-only,unknown
-DARNER_WC_PIECES=2
-DARNER_WC_NO_BACK_PC=1
-DARNER_WC_NO_BACK_MIN_BYTES=1024
+YASMANI_UNIFIED_BACK=wc,coherent,cpu-only,unknown
+YASMANI_WC_PIECES=2
+YASMANI_WC_NO_BACK_PC=1
+YASMANI_WC_NO_BACK_MIN_BYTES=1024
 ```
 
-(with `DARNER_WC_NO_BACK=1`, as the launchers set it).
+(with `YASMANI_WC_NO_BACK=1`, as the launchers set it).
 
 ## Why the floor and the shared-range rule
 

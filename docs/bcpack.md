@@ -1,7 +1,7 @@
 # BCPack BC1-BC7 decoding
 
-`darner_formats::bcpack::decode` reconstructs BC1, BC2, BC3, BC4, BC5,
-BC6H and BC7 blocks. The DirectStorage path in `darner-hle` already routes
+`yasmani_formats::bcpack::decode` reconstructs BC1, BC2, BC3, BC4, BC5,
+BC6H and BC7 blocks. The DirectStorage path in `yasmani-hle` already routes
 the BC format option to this function, including zlib followed by BCPack.
 No developer SDK, runtime calibration or fitted predictor profile is needed.
 
@@ -87,9 +87,9 @@ finished lane now stops requesting bytes.
 Run the SDK-free checks with:
 
 ```powershell
-cargo test -p darner-formats --locked
-cargo test -p darner-hle --locked modules::dstorage::tests -- --test-threads=1
-cargo clippy -p darner-formats --all-targets --locked -- -D warnings
+cargo test -p yasmani-formats --locked
+cargo test -p yasmani-hle --locked modules::dstorage::tests -- --test-threads=1
+cargo clippy -p yasmani-formats --all-targets --locked -- -D warnings
 ```
 
 To reproduce the generated cases, obtain `tests/fixtures/bcpack-standalone.txt`

@@ -72,6 +72,6 @@ body:
     id: what
     attributes:
       label: What you saw
-      description: Frame rate, anything that looks wrong (where, when), crashes. Attach the newest file from %LOCALAPPDATA%\darner\logs.
+      description: Frame rate, anything that looks wrong (where, when), crashes. Attach the newest file from %LOCALAPPDATA%\yasmani\logs.
     validations:
       required: true

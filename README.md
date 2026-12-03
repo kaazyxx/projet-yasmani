@@ -1,67 +1,149 @@
-# Projet Yasmani
+<h1 align="center">
+  <br>
+  <img src="assets/yasmani-logo.png" width="200" alt="Projet Yasmani logo">
+  <br>
+  <b>Projet Yasmani</b>
+  <br>
+</h1>
 
-A fork of **[Darner](https://codefloe.com/TrustNo1/Darner)** (TrustNo1 and its many contributors,
-itself the continuation of VIctory-NVIDIA), the compatibility layer that runs the Xbox Series
-build of an Xbox title on Windows with its graphics translated to Direct3D 12, tuned and measured
-on an **NVIDIA GeForce RTX 5070 12 GB / Intel Core i7-12700KF / 32 GB RAM**.
+<h4 align="center">The Xbox Series build of an Xbox title on a Windows PC with an NVIDIA RTX card, from your own copy: Darner, tuned and measured on an RTX 5070 12 GB.</h4>
 
-> **No game files, code, keys or assets are included.** You need your own legally obtained dump
-> of the title. Not affiliated with or endorsed by the title's developer or publisher, nor by
-> NVIDIA. GPL-3.0, like Darner: see [LICENSE](LICENSE) and [CREDITS.md](CREDITS.md).
+<p align="center">
+  <a href="#where-it-stands">Where it stands</a> |
+  <a href="#playing-it">Playing it</a> |
+  <a href="#what-this-fork-changes">What this fork changes</a> |
+  <a href="#known-problems">Known problems</a> |
+  <a href="#how-it-fits-together">How it fits together</a> |
+  <a href="#want-to-help">Want to help?</a> |
+  <a href="#credits">Credits</a> |
+  <a href="#license">License</a>
+</p>
 
-Everything Darner documents still applies: its full README (every `DARNER_*` setting, the F1
-menu, building, troubleshooting) is in **[docs/README-darner.md](docs/README-darner.md)**.
+> [!IMPORTANT]
+> **No game files, code, keys or assets are in this repository, and none ever will be.** You need
+> your own legally obtained copy of the title's Xbox Series package. Nothing here decrypts or works
+> around any protection. Not affiliated with or endorsed by the title's developer or publisher, by
+> Microsoft or by NVIDIA. There are **no releases and no installers**: anyone offering you a
+> "Yasmani.exe", a password-protected zip or a "playtest" download is not us.
+
+Projet Yasmani is a fork of **[Darner](https://codefloe.com/TrustNo1/Darner)** (TrustNo1 and its
+many contributors, the continuation of VIctory-NVIDIA). It keeps everything Darner does and adds
+memory work measured on one NVIDIA RTX 12 GB PC. Darner's own README, with every setting, is in
+[docs/README-darner.md](docs/README-darner.md): read `DARNER_` as `YASMANI_` and `darner.exe` as
+`yasmani.exe`.
+
+## Where it stands
+
+| | |
+|---|---|
+| **PC** | Windows 11, Intel Core i7-12700KF, 32 GB RAM, **GeForce RTX 5070 12 GB**, resizable BAR on |
+| **Settings** | Series S profile, 1280x720, no DLSS, no frame generation, ray tracing off |
+| **Rendered frame rate** | **about 30.2 ms a frame, about 33 frames a second**, in the opening rooms |
+| **Before this fork (Darner as it is)** | about 34.2 ms a frame, about 29 frames a second, same rooms |
+| **With DLSS and frame generation** | 2x to 4x that many frames shown (F1, or the launcher's OPTIONS) |
+| **Crashes and device losses** | none in the measured runs (about 30 runs of 4 minutes each, 2026-12-03) |
+
+How it was measured, on 2026-12-03: `tools/bench/measure.ps1`, release build, the median of the
+window title's ms/frame between 100 and 245 s after start, each change run 2 to 4 times alternating
+with its baseline (one run varies by ±1-2 ms). What the submitting thread spends a frame on is in
+the log with `YASMANI_LOG=info` (`preparing per frame, the submitting thread: ...`).
+
+## Playing it
+
+You build the program on your own PC from this source; it then runs the title's own executable
+from your dump.
+
+### What you need
+
+- **Your own copy**: the title's Xbox Series package, version 1.0.2.1, with its files readable on
+  disk (the folder that holds `game_scarlett_master.exe`).
+- **Windows 11 24H2 or newer, x64**, a CPU with AVX2, **32 GB of RAM** recommended.
+- **An NVIDIA GeForce RTX card** with a recent driver; **resizable BAR on** in the BIOS for the
+  memory work below (the program runs without it, slower).
+- **Rust** through [rustup](https://rustup.rs) (the pinned 1.98.1 MSVC toolchain installs itself)
+  and **Visual Studio 2022 Build Tools** with C++.
+
+### Starting it
+
+1. Clone this repository (or download its ZIP).
+2. Build, with the MSVC toolchain (a GNU default toolchain fails on `dlltool`):
+   ```powershell
+   cargo +1.98.1-x86_64-pc-windows-msvc build --release --locked -p yasmani
+   ```
+3. Start it on your dump:
+   ```powershell
+   target\release\yasmani.exe play "D:\your\dump\game_scarlett_master.exe"
+   ```
+   The first start asks once to download NVIDIA's DLSS files (from NVIDIA's own GitHub) and builds
+   every shader: it stutters until they are built. **F1 > TOOLS > PRELOAD SHADERS** builds them ahead.
+4. In the game: **F1** settings, **F3** stats panel, **F2** says whether the CPU or the card limits.
+
+Or use the **VI Launcher** ([tools/vi-launcher](tools/vi-launcher)): build it with
+`powershell -ExecutionPolicy Bypass -File tools\vi-launcher\build.ps1`, pick the engine, LAUNCH.
+
+| Switch | Does |
+|---|---|
+| `YASMANI_WINDOWS_BAR_MB` | Memory windows in card memory the CPU writes over the bus. 4096 by default from a 10 GiB card budget (12 GB cards); `0` turns it off. |
+| `YASMANI_MERGE_REFRESH` | Refreshes of one buffer copy merged as lists are recorded. On; `0` turns it off. |
+| `YASMANI_MENU_DLSS`, `YASMANI_MENU_FRAMEGEN`, `YASMANI_MENU_FPS` | What F1 (or the launcher) saves for DLSS, frame generation and the FPS cap. |
+| `YASMANI_VRAM_BUDGET_MB` | The most video memory the game aims to use; lower it if other programs are open. |
+| `YASMANI_LOG` | `info` writes the per-frame cost lines used for every number here. |
+
+Settings go in `%LOCALAPPDATA%\yasmani\yasmani-settings.txt` (one `NAME=value` a line) or on the
+command line with `--set NAME=value`.
 
 ## What this fork changes
 
-| Change | What it does | Measured here |
+| Change | Why | Measured here |
 |---|---|---|
-| **Resizable BAR windows on 12 GB cards by default** (`DARNER_WINDOWS_BAR_MB=4096` from a 10 GiB card budget instead of 14) | The game's memory windows live in card memory the CPU writes over the bus, instead of PC memory the card reads over PCIe. Darner turned this on only for 16 GB cards or PCs with little RAM; an RTX 5070 reports about 10.3 GB. `DARNER_WINDOWS_BAR_MB=0` turns it off. | **34.2 → 31.7 ms a frame** (4 and 2 runs) |
-| **Refreshes merged as lists are recorded** (`DARNER_MERGE_REFRESH`, on; `=0` turns it off) | The submitting thread looked through ~8,800 refresh steps a frame, ~7,800 of which copied nothing. Refreshes of one buffer copy are now merged into one step on the recording threads, while only refreshes and fills stand between them (the same span the submission's batch took anyway). | **31.3 → 30.2 ms a frame** (3 runs each, windows in card memory on) |
-| **VI Launcher** ([tools/vi-launcher](tools/vi-launcher)) | A small Windows launcher (C#/WPF, built with the compiler that ships with Windows): pick the engine, launch, and an OPTIONS page for DLSS, frame generation, console profile, FPS cap, video memory limit, shader preload and clearing the shader cache. It reads the title's own art from your dump; it ships none. | — |
-| **Bench script** ([tools/bench/measure.ps1](tools/bench/measure.ps1)) | Starts the game on a home of its own, walks into the prologue with scripted keys, samples the frame time every 5 s. | — |
+| **Memory windows in card memory on 12 GB cards** (`YASMANI_WINDOWS_BAR_MB=4096` from a 10 GiB card budget instead of 14) | The game's memory windows live in card memory the CPU writes through resizable BAR, instead of PC memory the card reads over PCIe. Darner did this only for 16 GB cards or PCs with little RAM; an RTX 5070 reports about 10.3 GB. | **34.2 → 31.7 ms** a frame (4 and 2 runs) |
+| **Refreshes merged as lists are recorded** (`YASMANI_MERGE_REFRESH`) | The submitting thread looked through about 8,800 refresh steps a frame, about 7,800 of which copied nothing. Refreshes of one copy are merged on the recording threads while only refreshes and fills stand between them: the same span the submission took anyway. | **31.3 → 30.2 ms** a frame (3 runs each) |
+| **VI Launcher** | A small Windows launcher with an OPTIONS page: DLSS, frame generation, console profile, FPS cap, video memory limit, shader preload, clearing the shader cache. It reads the title's own art from your dump and ships none. | — |
+| **Bench script** (`tools/bench/measure.ps1`) | Starts the game on a home of its own, walks into the opening rooms with scripted keys, samples the frame time every 5 s. | — |
+| **Name and logo** | Darner renamed to Yasmani everywhere (`yasmani.exe`, `YASMANI_*`, `%LOCALAPPDATA%\yasmani`); an original logo. | — |
 
-Net, on this PC: **~34.2 → ~30.2 ms a frame, ~29 → ~33 frames a second rendered** (+12 %),
-Series S profile, 1280x720, no DLSS, no frame generation, ray tracing off. With DLSS and frame
-generation on (F1 or the launcher's OPTIONS), the frames shown are 2x to 4x that.
+## Known problems
 
-### How it was measured
+- **The submitting thread is still the limit** on this PC: about 21 ms of a 30 ms frame go to
+  preparing submissions (asking the write watch 3.4 ms, the lists' steps 7.8 ms, copies in the
+  card's memory 3.7 ms with about 10 waits a frame for what shaders wrote, the submission lock
+  2.8 ms). That is where the next work goes.
+- **Measured on one PC.** Other cards, especially 8 GB ones, may need `YASMANI_WINDOWS_BAR_MB=0`;
+  please report your card, its memory and your frame rate.
+- **The first run of every build stutters** while shaders build; preload them (F1 > TOOLS).
+- **Ray tracing stays off**: on, it is slow and the picture breaks, as in Darner.
+- Everything Darner lists under *What is known to be wrong* applies here too.
 
-- `tools/bench/measure.ps1`, release build, `DARNER_LOG=warn`, same scene (the opening rooms),
-  the median of the window title's ms/frame between 100 and 245 s after start, runs of a change
-  and of its baseline alternated. One run varies by ±1-2 ms, so each change was run 2-4 times.
-- What the submitting thread spends a frame on is in the log at `DARNER_LOG=info`
-  (`preparing per frame, the submitting thread: ...`).
+## How it fits together
 
-### Where the time goes now (this PC, `DARNER_LOG=info`)
+| Piece | What it does | Where |
+|---|---|---|
+| `yasmani.exe` | Loads the title's own executable and runs it, with its system calls answered on Windows | `apps/yasmani` |
+| Graphics translation | The title's command lists and GPU programs turned into Direct3D 12 | `crates/yasmani-gpu`, `crates/yasmani-shader` |
+| System calls | The console's libraries the title calls, reimplemented | `crates/yasmani-hle` |
+| VI Launcher | Starting and options, for players | `tools/vi-launcher` |
+| Bench | The measurements in this README | `tools/bench` |
 
-The submitting thread spends ~21 ms of a ~30 ms frame preparing submissions: asking the write
-watch 3.4 ms, the lists' steps 7.8 ms (refreshes 3.0), copies in the card's memory 3.7 ms (of
-which ~2.3 ms are ~10 waits a frame for what shaders wrote to come back), sending 1.4 ms, waiting
-for the submission lock 2.8 ms. That is where the next work goes.
+## Want to help?
 
-## Build and run
-
-```powershell
-cargo +1.98.1-x86_64-pc-windows-msvc build --release --locked -p darner
-target\release\darner.exe play "D:\path\to\your\dump\game_scarlett_master.exe"
-```
-
-The pinned toolchain must be the MSVC one (`x86_64-pc-windows-msvc`); a GNU default toolchain
-fails on `dlltool`. The first start builds every shader and stutters; F1 > TOOLS > PRELOAD
-SHADERS (or the launcher's option) builds them ahead.
-
-The launcher:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\vi-launcher\build.ps1
-tools\vi-launcher\VILauncher.exe
-```
+- **Report your PC and frame rate**: card, its memory, CPU, RAM, the profile, and the ms/frame of the
+  window title in the opening rooms, in an issue.
+- **Measure before you change**: run `tools/bench/measure.ps1` with and without your change, two or
+  three times each, and give both numbers.
+- **Keep the rule**: no game files, keys or assets, ever.
 
 ## Credits
 
-All of Darner's authors and the projects it credits ([CREDITS.md](CREDITS.md),
-[docs/README-darner.md](docs/README-darner.md#credits)). The idea of putting the title's memory
-in card memory the CPU maps comes from
-[VIctory-SandBar](https://github.com/SandBar-developer/VIctory-SandBar), which credits
-[lobomfz/VIctory-xmem](https://github.com/lobomfz/VIctory-xmem).
+- **[Darner](https://codefloe.com/TrustNo1/Darner)**, TrustNo1 and all its contributors
+  ([CREDITS.md](CREDITS.md)), and every project Darner credits
+  ([docs/README-darner.md](docs/README-darner.md#credits)): the code this fork is built on.
+- **[VIctory](https://github.com/Marvisak/VIctory)** (Marvisak), where this line of work started.
+- **[VIctory-SandBar](https://github.com/SandBar-developer/VIctory-SandBar)**, for the idea of placing
+  the title's memory in card memory the CPU maps, and
+  **[lobomfz/VIctory-xmem](https://github.com/lobomfz/VIctory-xmem)**, which inspired it.
+- **[Leonida Continued](https://github.com/ProjectLeonida/mandy)**, whose README this one's layout follows.
+- The logo is original, made for this project; it uses no game or publisher artwork.
+
+## License
+
+GPL-3.0-or-later, like Darner: see [LICENSE](LICENSE).

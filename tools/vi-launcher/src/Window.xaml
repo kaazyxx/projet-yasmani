@@ -246,8 +246,8 @@
           <TextBox x:Name="SetGameDir"/>
           <TextBlock Text="victory.exe de SandBar" Foreground="#F3DDF0" FontSize="14" Margin="0,18,0,6"/>
           <TextBox x:Name="SetSandbar"/>
-          <TextBlock Text="darner.exe de Darner" Foreground="#F3DDF0" FontSize="14" Margin="0,18,0,6"/>
-          <TextBox x:Name="SetDarner"/>
+          <TextBlock Text="yasmani.exe de Yasmani" Foreground="#F3DDF0" FontSize="14" Margin="0,18,0,6"/>
+          <TextBox x:Name="SetYasmani"/>
           <TextBlock Text="Dossier des sauvegardes" Foreground="#F3DDF0" FontSize="14" Margin="0,18,0,6"/>
           <TextBox x:Name="SetSaves"/>
           <CheckBox x:Name="SetShare" Margin="0,14,0,0" Foreground="#F3DDF0" FontSize="14"

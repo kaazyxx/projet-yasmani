@@ -2,7 +2,7 @@
 > description of upstream, the commands and the debugging switches. What it says of
 > speed and state is of that fork and another PC; this fork: [README](../README.md).
 
-# Darner fork (work in progress)
+# Yasmani fork (work in progress)
 
 A work-in-progress fork of VIctory, a
 compatibility layer that runs an Xbox Series title natively on Windows from
@@ -23,11 +23,11 @@ developer or publisher.
   the single commit that carries this fork's changes.
 - **[XCL](https://github.com/ivall/xcl)** by ivall and its contributors
   (GPL-2.0-only) was used as a reference for how the same title behaves under
-  another layer. Fixes inspired by it were written anew in Darner's code.
+  another layer. Fixes inspired by it were written anew in Yasmani's code.
 - The guard over every view of a memory page is code by **myokex**
-  (darner-amd, commit `c6dc4d8`), which
+  (yasmani-amd, commit `c6dc4d8`), which
   adapts pull request #115 here by Spexivus, its correction by joroyt and a part of
-  Darner #1122 by tightfall. The read-beside fix for kernel reads into title
+  Yasmani #1122 by tightfall. The read-beside fix for kernel reads into title
   memory is by **Joshua Odom** (commit `10ea38e` of the same fork family). Both
   are carried here unchanged apart from one merge conflict.
 - This fork's changes were developed with [Claude Code](https://claude.com/claude-code).
@@ -45,8 +45,8 @@ Tested on one machine: Windows 11, Intel i7-14700KF, NVIDIA RTX 4070 12 GB,
 | Saves | the game autosaves a checkpoint and loads it again |
 | First gameplay scene (the prologue) | renders: characters, textures, sky, sunlit exterior; HUD, pause menu and pad input work |
 | Light in shadow | missing: the game's ray-traced bounce light and ray-traced lamp and sun shadows do not run yet, so anything the sun does not hit directly is black |
-| Frame rate in the world | 2-4 fps: 420-450 ms per frame by default, 240-350 ms with the newer switches (`DARNER_RELAY=2`, or `DARNER_LATE_WAIT=3 DARNER_WIDE_BACK=1 DARNER_CARD_BUFFERS_MIN_MB=1 DARNER_CARD_BUFFERS_MB=1024`); it started at 3-6 seconds per frame |
-| Stability | no driver hang or device loss in normal runs (a hang introduced by the wave64 update was found and fixed: its barrier form for 64-lane programs is now off unless `DARNER_WAVE_WIDE=1`) |
+| Frame rate in the world | 2-4 fps: 420-450 ms per frame by default, 240-350 ms with the newer switches (`YASMANI_RELAY=2`, or `YASMANI_LATE_WAIT=3 YASMANI_WIDE_BACK=1 YASMANI_CARD_BUFFERS_MIN_MB=1 YASMANI_CARD_BUFFERS_MB=1024`); it started at 3-6 seconds per frame |
+| Stability | no driver hang or device loss in normal runs (a hang introduced by the wave64 update was found and fixed: its barrier form for 64-lane programs is now off unless `YASMANI_WAVE_WIDE=1`) |
 
 ### Newest (2026-11-25, later the same day)
 
@@ -66,7 +66,7 @@ What did it, on top of the list below:
   the runs before made 1, and the processor no longer compares 550 to
   710 MB a frame looking for shader writes (25 MB now).
 - Levels on demand ran on the card for the first time
-  (`DARNER_LEVELS_ON_DEMAND=1`, still off by default; with the fixes of
+  (`YASMANI_LEVELS_ON_DEMAND=1`, still off by default; with the fixes of
   pull request #747 by AscilCH): 3.1 GB of the card not allocated for
   texture levels the title does not hold, no device loss.
 - Guarded blocks under storage writes are opened by default; 14 more
@@ -79,7 +79,7 @@ What did it, on top of the list below:
 
 Memory sync between the title's memory and the copies on the card:
 - **A write through one view of a physical page is seen by the copies taken
-  through its other views** (`DARNER_VIEW_GUARD=0` turns it off). The title
+  through its other views** (`YASMANI_VIEW_GUARD=0` turns it off). The title
   shows one page at several addresses and a copy was guarded at one of them
   only. Measured on the test machine: 0.8 to 1.0 million such writes in a
   five-minute run, every one of which used to leave a copy stale. Since it
@@ -91,30 +91,30 @@ Memory sync between the title's memory and the copies on the card:
 - Writes of the storage layer into physical pages are counted where the title
   has those pages mapped (10,000 to 50,000 guarded blocks of copies lay under
   them in every run) and can open the guards there:
-  `DARNER_PAGE_WRITES=guards` (off by default; `1`, `slots`, `all` do more).
-- Failed page-destination reads are retried (`DARNER_DSTORAGE_RETRIES=0` = as before).
+  `YASMANI_PAGE_WRITES=guards` (off by default; `1`, `slots`, `all` do more).
+- Failed page-destination reads are retried (`YASMANI_DSTORAGE_RETRIES=0` = as before).
 
 Card memory (the test card is full from the first frame of the world: 85 to
 99 % of its budget for a whole run, about 26,000 texture copies let go and
 3,400 made again in five minutes, 2.8 GB of render targets that are all in
 use):
-- Levels on demand, **off by default** (`DARNER_LEVELS_ON_DEMAND=1`): a
+- Levels on demand, **off by default** (`YASMANI_LEVELS_ON_DEMAND=1`): a
   texture the title fills takes card memory only for the levels the title
   holds (2.2 to 3.0 GB of the copies were levels it does not hold). Its test
   runs on the software adapter; it has not run on a card yet.
 - Refused texture slots are held back for a few seconds so that a pass
-  reaches the slots behind them (`DARNER_FULL_CARD_PASS=0` = as before);
+  reaches the slots behind them (`YASMANI_FULL_CARD_PASS=0` = as before);
   room can be kept for the card copies of title buffers
-  (`DARNER_CARD_ROOM_FOR_BUFFERS=1`, off).
+  (`YASMANI_CARD_ROOM_FOR_BUFFERS=1`, off).
 
 Tools and diagnostics:
-- `darner translate <shader file> --warm all --jobs N` translates every
+- `yasmani translate <shader file> --warm all --jobs N` translates every
   shader ahead of a run, on the processor only (about 4.5 to 6.5 minutes
   here); the shader cache is keyed on the translator's source, so a new
   build that does not touch the translator starts warm.
-- Counters, all off or diagnostics-only: `DARNER_MERGE_RACE=1` (title bytes
+- Counters, all off or diagnostics-only: `YASMANI_MERGE_RACE=1` (title bytes
   a copy-back is about to put back to older values: none found in 138,000
-  copy-backs), `DARNER_WALLS_TRACE`, `DARNER_CARD_ACCOUNTING`, and a census
+  copy-backs), `YASMANI_WALLS_TRACE`, `YASMANI_CARD_ACCOUNTING`, and a census
   of the copies the texture sweep never lets go.
 
 ### What this fork changed (summary)
@@ -132,17 +132,17 @@ Rendering:
 Speed and memory:
 - Waits for memory values, write-watch queries and page queries no longer walk page tables per call.
 - Large title buffers get a copy in card memory, with shader writes found by hashing on the card.
-- Submissions can be sent ahead of the wait for the card (`DARNER_LATE_WAIT`), with a relay thread that lands results as the card finishes (`DARNER_RELAY`): in a first five-minute run the card's idle time behind the submitting thread fell from about 136 to 30 ms per frame.
-- Independent host-copy refreshes run in parallel by default on systems with at least four logical CPUs (`DARNER_WIDE_REFRESH=0` disables this; `=1` forces it). This targets the serial memory reads that previously cost about 45–50 ms per frame on the test run.
-- Title memory can be opened as a graphics heap so that buffers are used in place instead of copied (`DARNER_INPLACE`, first stage only; a probe confirmed the approach on the test GPU).
+- Submissions can be sent ahead of the wait for the card (`YASMANI_LATE_WAIT`), with a relay thread that lands results as the card finishes (`YASMANI_RELAY`): in a first five-minute run the card's idle time behind the submitting thread fell from about 136 to 30 ms per frame.
+- Independent host-copy refreshes run in parallel by default on systems with at least four logical CPUs (`YASMANI_WIDE_REFRESH=0` disables this; `=1` forces it). This targets the serial memory reads that previously cost about 45–50 ms per frame on the test run.
+- Title memory can be opened as a graphics heap so that buffers are used in place instead of copied (`YASMANI_INPLACE`, first stage only; a probe confirmed the approach on the test GPU).
 - The bindless texture queue no longer uploads stale views; the view table no longer grows without bound; the pipeline library is mapped instead of read into memory.
 - An intermittent device loss was traced to the pipeline library file being replaced while mapped; fixed.
 
-- Translated shaders get clean-up passes over the finished module (dead code, constant folding, reuse of values, branch facts); the pack's host instruction count falls by about 43 %, worth about 20 ms of GPU time per frame on the test machine (`DARNER_SHADER_OPT=0` turns them off).
+- Translated shaders get clean-up passes over the finished module (dead code, constant folding, reuse of values, branch facts); the pack's host instruction count falls by about 43 %, worth about 20 ms of GPU time per frame on the test machine (`YASMANI_SHADER_OPT=0` turns them off).
 
 Most of the newer speed changes sit behind environment switches that are off
-by default (`DARNER_LATE_WAIT`, `DARNER_RELAY`, `DARNER_WIDE_BACK`,
-`DARNER_CARD_BUFFERS_MIN_MB`, `DARNER_INPLACE`, `DARNER_BVH_BUILDER`, ...).
+by default (`YASMANI_LATE_WAIT`, `YASMANI_RELAY`, `YASMANI_WIDE_BACK`,
+`YASMANI_CARD_BUFFERS_MIN_MB`, `YASMANI_INPLACE`, `YASMANI_BVH_BUILDER`, ...).
 Independent host-copy refreshes are the exception: they use parallel workers
 automatically on systems with at least four logical CPUs. Each switch is
 described in a comment where it is read.
@@ -160,12 +160,12 @@ status section describes upstream, not this fork.
 
 ---
 
-# Darner
+# Yasmani
 
 Runs the title (Xbox Series X|S) natively on Windows, from files
 the user supplies.
 
-The title's x86-64 code runs unchanged inside our process; Darner supplies
+The title's x86-64 code runs unchanged inside our process; Yasmani supplies
 the platform underneath it and converts the title's data, ahead of time where
 it can (shaders and pipelines too, see Getting started) and on first use
 otherwise. See [docs/architecture.md](architecture.md).
@@ -189,7 +189,7 @@ Tested on one machine: Windows 11, AMD RX 6700 XT.
 > builds, and Windows then resets the display driver (every monitor goes
 > black for a moment). The latest runs did not, but it is not ruled out; a
 > run can also end on a GPU fault (`crashes.log`). A diagnostics build with
-> `DARNER_D3D12_WARP=1` renders on the software adapter instead (too slow
+> `YASMANI_D3D12_WARP=1` renders on the software adapter instead (too slow
 > to reach the world in minutes).
 
 What each part does today and what it still needs:
@@ -227,23 +227,23 @@ the Windows paging file size, then retry.
 
 ```powershell
 cargo xtask install-hooks                # asset-policy check on every commit
-copy darner.example.toml darner.toml   # then set your paths (outside the repo)
+copy yasmani.example.toml yasmani.toml   # then set your paths (outside the repo)
 cargo test --workspace                   # needs no game data
-cargo run -p darner -- config           # check your paths
+cargo run -p yasmani -- config           # check your paths
 ```
 
 Run the title:
 
 ```powershell
-cargo build --release -p darner
-target\release\darner.exe run <game dir>\<the title's exe> --execute
+cargo build --release -p yasmani
+target\release\yasmani.exe run <game dir>\<the title's exe> --execute
 ```
 
 The window caption shows the framerate. Saves, settings and `crashes.log`
-are kept under the data folder (default `%LOCALAPPDATA%\darner\data`), derived
+are kept under the data folder (default `%LOCALAPPDATA%\yasmani\data`), derived
 data under the cache folder.
 
-Set `DARNER_WINDOW_MAX=1920x1080` before launching to limit the title's
+Set `YASMANI_WINDOW_MAX=1920x1080` before launching to limit the title's
 top-level window to that bounding box. Smaller windows keep their size,
 larger windows keep their proportions, and the monitor's work area still
 limits them. This scales the displayed image; it does not change the
@@ -265,17 +265,17 @@ title's window has focus:
 ## Commands
 
 ```
-darner inspect <exe|dll> [--imports] [--exports]
-darner census [paths...] [--missing] [--strict]
-darner lib-exports <import.lib> [--list]
-darner shader-info [paths...] [--verbose] [--disasm]
-darner translate [paths...] [--validate] [--pipelines] [--list] [--jobs N]
-darner run <exe> [--execute] [--unimplemented trap|zero] [--strict]
+yasmani inspect <exe|dll> [--imports] [--exports]
+yasmani census [paths...] [--missing] [--strict]
+yasmani lib-exports <import.lib> [--list]
+yasmani shader-info [paths...] [--verbose] [--disasm]
+yasmani translate [paths...] [--validate] [--pipelines] [--list] [--jobs N]
+yasmani run <exe> [--execute] [--unimplemented trap|zero] [--strict]
             [--console series-x|series-s] [-- <title arguments>]
-darner config
+yasmani config
 ```
 
-Logging: `DARNER_LOG=darner_loader=trace,info` (a release build logs
+Logging: `YASMANI_LOG=yasmani_loader=trace,info` (a release build logs
 info and above).
 
 ### Windows shader-test validator
@@ -287,8 +287,8 @@ from [Microsoft's DirectX Shader Compiler releases](https://github.com/microsoft
 or a current Windows SDK. Set its path for the test session:
 
 ```powershell
-$env:DARNER_DXIL = 'C:\tools\dxc\bin\x64\dxil.dll'
-cargo test -p darner-shader --lib --locked -- --test-threads=1
+$env:YASMANI_DXIL = 'C:\tools\dxc\bin\x64\dxil.dll'
+cargo test -p yasmani-shader --lib --locked -- --test-threads=1
 ```
 
 Without this override, the validator loader selects the newest installed
@@ -301,39 +301,39 @@ the translated shaders do not require it at runtime.
 A release build has no debugging aids. Build them in with
 
 ```powershell
-cargo build --profile diag -p darner --features diagnostics   # target\diag\darner.exe
+cargo build --profile diag -p yasmani --features diagnostics   # target\diag\yasmani.exe
 ```
 
 The on/off switches below (`...=1`) are off when unset or set to `0`.
-`DARNER_BENCH_CSV` is the exception to the heading: it works in every build,
-release included. `DARNER_REMOTE` is a benchmark tool and works only in a build
+`YASMANI_BENCH_CSV` is the exception to the heading: it works in every build,
+release included. `YASMANI_REMOTE` is a benchmark tool and works only in a build
 made with `--features bench-remote` (off by default; never in a release); in any
 other build it is not read.
 
 | Variable | Effect |
 |----------|--------|
-| `DARNER_LOG=<target>=debug,...` | debug and trace output |
-| `DARNER_STACKS=20,60` | every thread's stack at those seconds |
-| `DARNER_WATCH=<rva>,...` | logs a title u32 when it changes |
-| `DARNER_POKE=<rva>:<byte>,...` | writes a title byte twice a second (a hang watchdog's tick, say) |
-| `DARNER_KEYS=30:Enter,35:X` | presses keys at those seconds, focus or not |
-| `DARNER_KEYS_FROM=world` | `DARNER_KEYS` counts from the world's first frame (500 draws or more), so a route starts at the same place whatever loading took; `DARNER_KEYS_FILE` is not held back |
-| `DARNER_REMOTE=<name>` | opens a 0x2000-byte named page-file mapping (`mmap.mmap(-1, 0x2000, tagname=name)` in Python) through which a tool sets pads at each pad poll, pins title memory at each Present and asks for screenshots; with `DARNER_REMOTE_PATCH=1` as well, it may also replace up to 16 bytes of the title's own code per entry for as long as it keeps raising the block's heartbeat (the original bytes go back when the entry is turned off or the heartbeat stands still for 2 seconds); the block layout is in the module docs of `crates/darner-gpu/src/remote.rs`; from layout version 3 the tool may also write a record of tags (segment, x, y, z, heading, speed, spare) that the benchmark record copies into its rows |
-| `DARNER_BENCH_CSV=<file>` | the benchmark record: one CSV row for every frame the host presents (the title's Present number, frame and Present-call times, the title's time inside Present, the layer's preparing, the card's idle and timed time, draws, dropped draws, pipelines, the texture queue, memory, and the `DARNER_REMOTE` tool's tags), written by a thread of its own; never over an existing file; every column's unit, meaning and source is in the module docs of `crates/darner-gpu/src/bench.rs`. Unset: nothing of it runs |
-| `DARNER_CRASH_SAVE=<rva>:<len>,...` | saves title memory to the cache folder on a crash |
-| `DARNER_CAPTURE=<dir>` | saves presented frames (powers of two, or `DARNER_CAPTURE_FRAMES=<list>`) |
-| `DARNER_CAPTURE_ON_REQUEST=1` | create an empty `next-frame.request` in the capture directory to record one upcoming frame, including its operations and any enabled target dumps |
-| `DARNER_DUMP_TARGETS=1` | saves the render targets of selected frames in the capture directory |
-| `DARNER_D3D12_DEBUG=1` | host debug layer |
-| `DARNER_D3D12_GBV=1` | with the above, GPU-based validation (bad descriptor use reported, not faulted; slow) |
-| `DARNER_D3D12_DRED=1` | on a GPU failure, the allocation hit and the commands in flight |
-| `DARNER_PIPELINE_WAIT_MS=24` | reduce the per-frame wait for background pipeline creation from the default of 500 ms. A draw can be omitted until its pipeline is ready |
-| `DARNER_SKIP_PIPELINES=<hash>,...` | omit draws and dispatches, including indirect ones, whose pipeline contains a listed 16-digit shader hash |
-| `DARNER_GPU_TIMING=1` | with the above, each list of a submission run and timed on its own; slow lists logged with their slowest commands |
-| `DARNER_D3D12_WARP=1` | host device on the software adapter (slow; cannot reset the driver) |
-| `DARNER_SHADER_LOOP_LIMIT=<n>` | translated shader loops stop after `n` iterations per lane instead of 2^20 (own shader cache entries); if a lower `n` makes world frames much faster, loops hitting the limit are what makes them slow |
-| `DARNER_AUDIO_CAPTURE=<file.wav>` | records what the title plays (our process only) |
-| `DARNER_XMA_DUMP=<dir>` | saves the first 32 XMA voices' context and input |
+| `YASMANI_LOG=<target>=debug,...` | debug and trace output |
+| `YASMANI_STACKS=20,60` | every thread's stack at those seconds |
+| `YASMANI_WATCH=<rva>,...` | logs a title u32 when it changes |
+| `YASMANI_POKE=<rva>:<byte>,...` | writes a title byte twice a second (a hang watchdog's tick, say) |
+| `YASMANI_KEYS=30:Enter,35:X` | presses keys at those seconds, focus or not |
+| `YASMANI_KEYS_FROM=world` | `YASMANI_KEYS` counts from the world's first frame (500 draws or more), so a route starts at the same place whatever loading took; `YASMANI_KEYS_FILE` is not held back |
+| `YASMANI_REMOTE=<name>` | opens a 0x2000-byte named page-file mapping (`mmap.mmap(-1, 0x2000, tagname=name)` in Python) through which a tool sets pads at each pad poll, pins title memory at each Present and asks for screenshots; with `YASMANI_REMOTE_PATCH=1` as well, it may also replace up to 16 bytes of the title's own code per entry for as long as it keeps raising the block's heartbeat (the original bytes go back when the entry is turned off or the heartbeat stands still for 2 seconds); the block layout is in the module docs of `crates/yasmani-gpu/src/remote.rs`; from layout version 3 the tool may also write a record of tags (segment, x, y, z, heading, speed, spare) that the benchmark record copies into its rows |
+| `YASMANI_BENCH_CSV=<file>` | the benchmark record: one CSV row for every frame the host presents (the title's Present number, frame and Present-call times, the title's time inside Present, the layer's preparing, the card's idle and timed time, draws, dropped draws, pipelines, the texture queue, memory, and the `YASMANI_REMOTE` tool's tags), written by a thread of its own; never over an existing file; every column's unit, meaning and source is in the module docs of `crates/yasmani-gpu/src/bench.rs`. Unset: nothing of it runs |
+| `YASMANI_CRASH_SAVE=<rva>:<len>,...` | saves title memory to the cache folder on a crash |
+| `YASMANI_CAPTURE=<dir>` | saves presented frames (powers of two, or `YASMANI_CAPTURE_FRAMES=<list>`) |
+| `YASMANI_CAPTURE_ON_REQUEST=1` | create an empty `next-frame.request` in the capture directory to record one upcoming frame, including its operations and any enabled target dumps |
+| `YASMANI_DUMP_TARGETS=1` | saves the render targets of selected frames in the capture directory |
+| `YASMANI_D3D12_DEBUG=1` | host debug layer |
+| `YASMANI_D3D12_GBV=1` | with the above, GPU-based validation (bad descriptor use reported, not faulted; slow) |
+| `YASMANI_D3D12_DRED=1` | on a GPU failure, the allocation hit and the commands in flight |
+| `YASMANI_PIPELINE_WAIT_MS=24` | reduce the per-frame wait for background pipeline creation from the default of 500 ms. A draw can be omitted until its pipeline is ready |
+| `YASMANI_SKIP_PIPELINES=<hash>,...` | omit draws and dispatches, including indirect ones, whose pipeline contains a listed 16-digit shader hash |
+| `YASMANI_GPU_TIMING=1` | with the above, each list of a submission run and timed on its own; slow lists logged with their slowest commands |
+| `YASMANI_D3D12_WARP=1` | host device on the software adapter (slow; cannot reset the driver) |
+| `YASMANI_SHADER_LOOP_LIMIT=<n>` | translated shader loops stop after `n` iterations per lane instead of 2^20 (own shader cache entries); if a lower `n` makes world frames much faster, loops hitting the limit are what makes them slow |
+| `YASMANI_AUDIO_CAPTURE=<file.wav>` | records what the title plays (our process only) |
+| `YASMANI_XMA_DUMP=<dir>` | saves the first 32 XMA voices' context and input |
 
 Every build appends crashes and host GPU failures to `crashes.log` in the
 title's data folder.

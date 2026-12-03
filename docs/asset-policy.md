@@ -25,23 +25,23 @@ In any form (files, string literals, fixtures, snapshots, docs):
 
 ## The one exception
 
-`crates/darner-formats/src/bcpack-tables.bin` (about 78 KB): the constant
+`crates/yasmani-formats/src/bcpack-tables.bin` (about 78 KB): the constant
 tables of the BCPack format (entropy models, index rank tables, control
 codes, per-format dictionaries). A BCPack stream cannot be decoded without
-exactly these tables and they cannot be derived, so they ship with Darner
+exactly these tables and they cannot be derived, so they ship with Yasmani
 by the project owner's decision (2026-11-23), entered as an exception in
 `xtask/src/policy.rs`. They are part of the format, not our work, and the
 repository's licence does not cover them. Nothing else of this kind is
 accepted.
 
-The project's own logo (`docs/darner-logo.png`) and icon (`apps/darner/darner.ico`) are the owner's
+The project's own logo (`docs/yasmani-logo.png`) and icon (`apps/yasmani/yasmani.ico`) are the owner's
 pictures, not anything from a title, and are entered in `xtask/src/policy.rs` the same way.
 
 ## Where data lives
 
-Outside the repository, configured in `darner.toml`: `game_dir` (the
+Outside the repository, configured in `yasmani.toml`: `game_dir` (the
 user's dump), `test_titles`, and `cache_dir` for everything derived
-(default `%LOCALAPPDATA%\darner\cache`).
+(default `%LOCALAPPDATA%\yasmani\cache`).
 
 ## Enforcement
 
@@ -52,7 +52,7 @@ user's dump), `test_titles`, and `cache_dir` for everything derived
    signatures, and hold no long hex/base64 runs. Exceptions need an entry
    with a reason in `xtask/src/policy.rs`.
 3. At runtime, everything that writes derived data calls
-   `darner_core::ensure_outside_repo`.
+   `yasmani_core::ensure_outside_repo`.
 4. Tests that need real files take their paths from environment variables
    and skip when unset. They assert on properties, never on snapshots.
 

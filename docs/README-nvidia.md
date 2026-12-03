@@ -1,13 +1,13 @@
-# Darner
+# Yasmani
 
-Darner is an emulator for Xbox Series X|S games on Windows PCs: it runs a game's own code natively and
+Yasmani is an emulator for Xbox Series X|S games on Windows PCs: it runs a game's own code natively and
 emulates the console's system and graphics, from files **you** supply. It began as a fork of
-VIctory. Darner is tuned for **NVIDIA RTX** GPUs: DLSS Super Resolution and
+VIctory. Yasmani is tuned for **NVIDIA RTX** GPUs: DLSS Super Resolution and
 DLSS Frame Generation in place of the title's own upscaling, the Series X profile at a native 2560x1440, and fewer
 stalls at scene cuts.
 
 > **This repository contains no game files, code or assets.** You need a game you own, dumped by you from your
-> own console, and we only give help for legally obtained and dumped games. Darner is not affiliated with or
+> own console, and we only give help for legally obtained and dumped games. Yasmani is not affiliated with or
 > endorsed by Microsoft, by any game's developer or publisher, or by NVIDIA.
 > See [docs/asset-policy.md](docs/asset-policy.md).
 
@@ -28,11 +28,11 @@ own count, in the opening scenes unless noted.
 What is known to be wrong:
 
 - **No ray tracing.** The title traces its indirect light, reflections and lamp shadows in its own compute
-  shaders. They are off (`DARNER_BVH_BUILDER=1` turns them on: about 3 fps and a broken picture today). An
+  shaders. They are off (`YASMANI_BVH_BUILDER=1` turns them on: about 3 fps and a broken picture today). An
   estimate stands in for indirect light and for reflections of opaque surfaces: rooms are lit, but reflections
   are blurry, and in cutscenes they can still show the sky's bright colour.
 - **Left out:** the heat-haze / in-scattering pass (it smears blocks of pixels, also on water) and the decal
-  heap's defragmentation (5.6 ms of GPU a frame). `DARNER_LEAVE_OUT` names them.
+  heap's defragmentation (5.6 ms of GPU a frame). `YASMANI_LEAVE_OUT` names them.
 - **Hitches:** some single frames of 70-190 ms in cutscenes while the title streams.
 - **Frame rate:** the title runs at 30 fps. `-Fps 60` lets frames start every 1/60 s, but the layer itself costs
   about 33 ms a frame today, so it stays near 30. 60 fps is the goal.
@@ -56,16 +56,16 @@ What is known to be wrong:
 
 ```powershell
 git clone https://codefloe.com/TrustNo1/Darner
-cd Darner
-cargo build --release --locked -p darner
+cd Yasmani
+cargo build --release --locked -p yasmani
 ```
 
 The diagnostics build (frame timelines, captures, GPU timing) is optional:
-`cargo build --locked --profile diag -p darner --features diagnostics`.
+`cargo build --locked --profile diag -p yasmani --features diagnostics`.
 
 ## Set up
 
-1. **Point it at your copy.** Copy `darner.example.toml` to `darner.toml` (git-ignored) and set `game_dir` to
+1. **Point it at your copy.** Copy `yasmani.example.toml` to `yasmani.toml` (git-ignored) and set `game_dir` to
    your dump's folder. Keep your files **outside** this repository; the tools refuse otherwise.
 
    ```toml
@@ -75,21 +75,21 @@ The diagnostics build (frame timelines, captures, GPU timing) is optional:
 
 2. **DLSS (optional, recommended on RTX).** Download the Streamline SDK release from
    <https://github.com/NVIDIA-RTX/Streamline/releases> (tested: `streamline-sdk-v2.14.16.zip`; it comes under
-   NVIDIA's RTX SDK license, which you accept yourself), unpack it **outside** the repository, and point Darner
+   NVIDIA's RTX SDK license, which you accept yourself), unpack it **outside** the repository, and point Yasmani
    at its `bin\x64` folder:
 
    ```powershell
-   [Environment]::SetEnvironmentVariable('DARNER_STREAMLINE_DIR', 'D:\sdk\streamline-sdk-v2.14.16\bin\x64', 'User')
+   [Environment]::SetEnvironmentVariable('YASMANI_STREAMLINE_DIR', 'D:\sdk\streamline-sdk-v2.14.16\bin\x64', 'User')
    ```
 
-   Check it without the title: `target\release\darner.exe upscaler-check --device` (and `--present` for Frame
+   Check it without the title: `target\release\yasmani.exe upscaler-check --device` (and `--present` for Frame
    Generation). Details: [docs/dlss.md](docs/dlss.md). Without Streamline the launcher runs without DLSS.
 
-3. **Translate the shaders ahead** (a few minutes, once per new build of Darner):
+3. **Translate the shaders ahead** (a few minutes, once per new build of Yasmani):
 
    ```powershell
-   $env:DARNER_HOST_WAVE = '32'   # NVIDIA runs 32-lane waves; leave it out on AMD
-   target\release\darner.exe shaders
+   $env:YASMANI_HOST_WAVE = '32'   # NVIDIA runs 32-lane waves; leave it out on AMD
+   target\release\yasmani.exe shaders
    ```
 
 ## Run
@@ -106,47 +106,47 @@ The diagnostics build (frame timelines, captures, GPU timing) is optional:
 | `-SeriesS` | the Series S profile: 1280x720 inside, faster, softer |
 | `-Res 1080to1440` / `4k` | scene at 1080p upscaled by the title / the stock 3840x2160 output |
 | `-Build diag` | the diagnostics build |
-| `-More @{DARNER_X='1'}` | add or override any switch |
+| `-More @{YASMANI_X='1'}` | add or override any switch |
 
 Full screen: start the game, then run `.\scripts\fullscreen.ps1` in another window (borderless, the size of the
 monitor the game is on).
 
-Logs go to `%LOCALAPPDATA%\darner\logs`, saves to `%LOCALAPPDATA%\darner\data`. Close the game window to quit.
+Logs go to `%LOCALAPPDATA%\yasmani\logs`, saves to `%LOCALAPPDATA%\yasmani\data`. Close the game window to quit.
 
 ### Warming up (once per build or driver)
 
 The first run of a build compiles pipelines while playing and stutters. Runs write down every pipeline the title
-makes (`DARNER_PIPELINE_BOOK=1`, set by the launcher); afterwards make them all ahead:
+makes (`YASMANI_PIPELINE_BOOK=1`, set by the launcher); afterwards make them all ahead:
 
 ```powershell
-$env:DARNER_HOST_WAVE = '32'
-target\release\darner.exe warm
+$env:YASMANI_HOST_WAVE = '32'
+target\release\yasmani.exe warm
 ```
 
 The NVIDIA driver keeps its compiled pipelines **per program path**: a build run from another folder starts cold.
 
 ## Switches worth knowing
 
-Every `DARNER_...` switch is described in a comment where the code reads it. The launcher's full set is in
-`scripts/play-nvidia.ps1`; these are the ones Darner added or changed:
+Every `YASMANI_...` switch is described in a comment where the code reads it. The launcher's full set is in
+`scripts/play-nvidia.ps1`; these are the ones Yasmani added or changed:
 
 | Switch | Launcher | What |
 |---|---|---|
-| `DARNER_DLSS`, `DARNER_DLSS_MODE` | `quality` | DLSS Super Resolution through the title's FidelityFX dispatch |
-| `DARNER_FRAMEGEN` | off (`-FrameGen`) | DLSS Frame Generation, with the picture before the HUD tagged |
-| `DARNER_NATIVE_1440P` | on | Series X renders and outputs 2560x1440 (image patched) |
-| `DARNER_SOFT_VIEWS` | `copies` | the title's tiled-heap page mappings kept without Windows views: no freezes at scene cuts |
-| `DARNER_WC_NO_BACK`, `_MIN_KB` | `1`, `1024` | shader writes into big write-combined copies are not copied back |
-| `DARNER_GPU_RO_SKIP`, `_CHECK` | on (`0` off), off | subtracts GPU-read-only (`PAGE_GRAPHICS_*`) sub-ranges from shader UAV write declarations; `_CHECK=1` keeps full ranges and warns if a GPU compare sees any write in them |
-| `DARNER_AMBIENT`, `DARNER_AMBIENT_SPECULAR` | `0.8`, `1` | estimates of indirect light and of reflections (no ray tracing) |
-| `DARNER_EARLY_DEPTH` | on | pixel programs keep the console's early depth test |
-| `DARNER_PRELUDE_UPLOADS`, `DARNER_SHOW_NEW_LATER`, `DARNER_TABLED_REREAD` | on | texture upload order and slot changes (flicker, device losses) |
-| `DARNER_SYNC_IN_PLACE`, `DARNER_SPANS_QUICK`, `DARNER_HEAP_SYNC_AT_SUBMIT` | on | cheaper descriptor-heap bookkeeping |
-| `DARNER_PORT_CONSTANTS` | off | the title's constants heap read in place: less CPU, but on a 12 GB card the GPU then waits (slower overall) |
-| `DARNER_SPARE_SCALE` | off | `--set DARNER_SPARE_SCALE=1`: below 85% use and without memory pressure, cap empty texture blocks at 1/32 of the DXGI budget in whole 64 MiB blocks, with floors for the ripe target and eight staging blocks (up to 64); `0` keeps the old limit |
-| `DARNER_FRAME_INTERVAL_MS` | off | experimental: the title's own 30 fps setting patched to a higher rate |
-| `DARNER_FRAME_INTERVAL_DRAWS` | off | with `DARNER_FRAME_INTERVAL_MS` or `_US`: that rate only for frames of at least this many draws (500: the world), the title's own 30 for the opening animation, videos and menus, which are made for 30 |
-| `DARNER_BVH_BUILDER` | off | the title's ray tracing (slow, broken) |
+| `YASMANI_DLSS`, `YASMANI_DLSS_MODE` | `quality` | DLSS Super Resolution through the title's FidelityFX dispatch |
+| `YASMANI_FRAMEGEN` | off (`-FrameGen`) | DLSS Frame Generation, with the picture before the HUD tagged |
+| `YASMANI_NATIVE_1440P` | on | Series X renders and outputs 2560x1440 (image patched) |
+| `YASMANI_SOFT_VIEWS` | `copies` | the title's tiled-heap page mappings kept without Windows views: no freezes at scene cuts |
+| `YASMANI_WC_NO_BACK`, `_MIN_KB` | `1`, `1024` | shader writes into big write-combined copies are not copied back |
+| `YASMANI_GPU_RO_SKIP`, `_CHECK` | on (`0` off), off | subtracts GPU-read-only (`PAGE_GRAPHICS_*`) sub-ranges from shader UAV write declarations; `_CHECK=1` keeps full ranges and warns if a GPU compare sees any write in them |
+| `YASMANI_AMBIENT`, `YASMANI_AMBIENT_SPECULAR` | `0.8`, `1` | estimates of indirect light and of reflections (no ray tracing) |
+| `YASMANI_EARLY_DEPTH` | on | pixel programs keep the console's early depth test |
+| `YASMANI_PRELUDE_UPLOADS`, `YASMANI_SHOW_NEW_LATER`, `YASMANI_TABLED_REREAD` | on | texture upload order and slot changes (flicker, device losses) |
+| `YASMANI_SYNC_IN_PLACE`, `YASMANI_SPANS_QUICK`, `YASMANI_HEAP_SYNC_AT_SUBMIT` | on | cheaper descriptor-heap bookkeeping |
+| `YASMANI_PORT_CONSTANTS` | off | the title's constants heap read in place: less CPU, but on a 12 GB card the GPU then waits (slower overall) |
+| `YASMANI_SPARE_SCALE` | off | `--set YASMANI_SPARE_SCALE=1`: below 85% use and without memory pressure, cap empty texture blocks at 1/32 of the DXGI budget in whole 64 MiB blocks, with floors for the ripe target and eight staging blocks (up to 64); `0` keeps the old limit |
+| `YASMANI_FRAME_INTERVAL_MS` | off | experimental: the title's own 30 fps setting patched to a higher rate |
+| `YASMANI_FRAME_INTERVAL_DRAWS` | off | with `YASMANI_FRAME_INTERVAL_MS` or `_US`: that rate only for frames of at least this many draws (500: the world), the title's own 30 for the opening animation, videos and menus, which are made for 30 |
+| `YASMANI_BVH_BUILDER` | off | the title's ray tracing (slow, broken) |
 
 ## How it works, and the findings
 
@@ -179,16 +179,16 @@ commit and its author.
 - **Belobug/VIctory-Belobug-AMD**: the light estimate, renderer
   ports (constants heap in place, heap records), texture upload order, the frame rate switch; ported commits name
   their source.
-- **FQY55kai/ZJOU-DARNER**, **myokex/victory-amd**
+- **FQY55kai/ZJOU-YASMANI**, **myokex/victory-amd**
   (with Spexivus, joroyt and tightfall), Joshua Odom, **Geckomacabre** and **cxy0072019-sketch**.
 - **[XCL](https://github.com/ivall/xcl)** (GPL-2.0-only) was read for how the same title behaves under another
   layer. One part was ported from it (the decoder and emulation of console-only CPU instructions,
-  `crates/darner-loader/src/console_insn.rs`); its licence does not combine with this project's, so
+  `crates/yasmani-loader/src/console_insn.rs`); its licence does not combine with this project's, so
   that part is to be replaced or removed.
 - NVIDIA Streamline, DLSS and Reflex are NVIDIA's; they are loaded at run time from a folder you supply.
 - Much of this fork's code was written with [Claude Code](https://claude.com/claude-code).
 
 ## License
 
-GPL-3.0-or-later, as Darner. See [LICENSE](LICENSE); the one file that is not covered is named in
+GPL-3.0-or-later, as Yasmani. See [LICENSE](LICENSE); the one file that is not covered is named in
 [docs/asset-policy.md](docs/asset-policy.md).

@@ -1,42 +1,42 @@
 # Ray tracing in this fork: what the title does and what has been built
 
-Status, 2026-11-25, midday: **with `DARNER_BVH_BUILDER=1` rooms get their
+Status, 2026-11-25, midday: **with `YASMANI_BVH_BUILDER=1` rooms get their
 indirect light** (runs light-10, light-11, n19), for some 40 ms more of the
 card's time a frame (the dorm: 75 of 90 ms busy against 34 of 64). Off by
-default. **`DARNER_AMBIENT=1`** puts an estimate of that light in its place
+default. **`YASMANI_AMBIENT=1`** puts an estimate of that light in its place
 for next to nothing (below).
 
-## On the card's ray-tracing hardware (`DARNER_HW_RT=1`, off)
+## On the card's ray-tracing hardware (`YASMANI_HW_RT=1`, off)
 
-In place of `DARNER_BVH_BUILDER=1`, on a card with DXR 1.1 (ported from
+In place of `YASMANI_BVH_BUILDER=1`, on a card with DXR 1.1 (ported from
 Leslie-d-a/VIctory-NVIDIA-HWRT 61e389e0 and 5f55bca8; original by dakisback2,
 ecc49d5b and 72f8316a):
 
-- the title's `XboxBvhBuilder.dll` is ours (`darner-hle` `xboxbvh.rs`): its
+- the title's `XboxBvhBuilder.dll` is ours (`yasmani-hle` `xboxbvh.rs`): its
   calls become host DXR 1.1 bottom and top levels keyed by the console
-  structure's address (`darner-gpu` `hwrt.rs`), with refits, a scratch pool,
+  structure's address (`yasmani-gpu` `hwrt.rs`), with refits, a scratch pool,
   the instances' addresses remapped on the card, and eviction when the title
   frees the memory. The title's own builder programs do not run; with both
   switches set, the hardware path is kept and the builder is turned off.
 - the translator lifts the traversal loops of the trace programs to
-  `RayQuery` (`darner-shader` `emit/rayquery.rs`) where every value a loop
+  `RayQuery` (`yasmani-shader` `emit/rayquery.rs`) where every value a loop
   leaves behind is accounted for. A loop that is not keeps the software walk
   below; a program whose lifted form is refused is translated again without
   lifting. The structure is bound as root SRV `t230..t241`.
-- the light stand-ins (`DARNER_AMBIENT`, the reflection estimate) stand aside,
+- the light stand-ins (`YASMANI_AMBIENT`, the reflection estimate) stand aside,
   as with the title's builder.
 - the log has, per ray-tracing program, "ray queries lifted N of M ..., fell
   back: <reason>", and every 5 s "ray queries: lifted shaders N, partly N,
   fell back N (software)" and "hardware RT: BLAS live ...".
 
-`DARNER_HW_RT_REFIT=0` builds dynamic bottom levels whole every time instead
-of refitting them; `DARNER_HW_RT_WHY=1` (`=2`: more) logs why a loop is not
-lifted. `DARNER_HW_RT_LIFT=0` (diagnostic, #3706) keeps all of the
+`YASMANI_HW_RT_REFIT=0` builds dynamic bottom levels whole every time instead
+of refitting them; `YASMANI_HW_RT_WHY=1` (`=2`: more) logs why a loop is not
+lifted. `YASMANI_HW_RT_LIFT=0` (diagnostic, #3706) keeps all of the
 hardware path's structure work (the HLE builder, bottom/top level builds and
 refits, the instances' remap, the index/vertex copies) but lifts no loop, so
 every ray takes the software walk's forced miss: a device removal that stays
 with it is in the structure work, one that goes is in the lifted traversal
-(read in `darner-shader` `emit/mod.rs` `hw_rt_lift`, in the shader-cache key
+(read in `yasmani-shader` `emit/mod.rs` `hw_rt_lift`, in the shader-cache key
 when set). On an RTX 4090 (house scene, 300 s): Series S 35 to 37 ms a frame
 against 43 to 94 for the builder and the software walk, Series X 1440p 46
 against 70.
@@ -85,7 +85,7 @@ shaders and emulates the one instruction.
 3. **The ray test, emulated in DXIL.** Four slab tests and a sorting network
    for box nodes; a watertight ray/triangle test for triangle nodes; both forms
    of the instruction. A plain Rust reference lives in
-   `crates/darner-shader/src/bvh.rs`; tests run the emitted DXIL on the GPU
+   `crates/yasmani-shader/src/bvh.rs`; tests run the emitted DXIL on the GPU
    over 311 ray/node cases and compare with the reference bit for bit.
 4. **The trace and shading programs translate** (59 of 64 trace programs, and
    the irradiance-cache shading program). This needed lane masks treated as
@@ -93,12 +93,12 @@ shaders and emulates the one instruction.
    64-lane waves running on a GPU with 32-lane waves.
 5. **A safety rule on the host side.** The builder's stages run only while
    every builder pipeline the title has created has a host pipeline; otherwise
-   none run (`DARNER_BVH_BUILDER=1` asks for it; `DARNER_BVH_QUARANTINE=1`
+   none run (`YASMANI_BVH_BUILDER=1` asks for it; `YASMANI_BVH_QUARANTINE=1`
    also keeps the builder's stores out of title memory, for a first test). A
    partly working builder wrote garbage bounds into title memory and crashed
    the title.
 
-## The structures (from dumps of the arenas, `DARNER_MEMORY_DUMP`)
+## The structures (from dumps of the arenas, `YASMANI_MEMORY_DUMP`)
 
 - Header, 64 bytes: dword 0 the version 6 in the low half and marks in the high
   (0x8000 bottom level, 0x4 compacted, 0x2 rehydrated, 0x100 still packed),
@@ -126,21 +126,21 @@ after it was given them as an unordered access view.
 
 | variable | does |
 |---|---|
-| `DARNER_BVH_BUILDER=1` | the builder's stages run |
-| `DARNER_HW_RT=1` | the card's ray-tracing hardware in its place (above) |
-| `DARNER_BVH_FENCES=0` | no fences around the builder's buffer atomics (beloooo's 72e748ea has them too) |
-| `DARNER_BVH_SIZES_WAIT=1` | submissions that ask for structures' sizes are waited for (off: no help, slow) |
-| `DARNER_BVH_BOUNDS=0` | the builder's accesses are not bounded |
-| `DARNER_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics); every 600 frames a line "bvh trace summary" counts, for the whole run, the copies made while the size's place held another value and the copies that land on another |
-| `DARNER_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics) |
-| `DARNER_BVH_SIZE_ANSWER=0` | leaves compacted-size slots to the builder's own late store (on by default) |
-| `DARNER_BVH_QUARANTINE=1` | nothing it stores comes back to title memory |
-| `DARNER_RT_FAULT_MB` | the budget for pages taken by faults (1024 MiB) |
-| `DARNER_RT_FAULT_KEEP=0` | keep the old, once-only count of 2048 faulted pages |
-| `DARNER_MEMORY_CARD_MB` | the most of it on the card (4096) |
-| `DARNER_MEMORY_OWNED=0` | the kernel is asked what was written in the arenas and the directory, as before (on: `memory.rs` tells its own writes) |
-| `DARNER_MEMORY_DUMP=<folder>` | a file `go` there writes the arenas out (diagnostics) |
-| `DARNER_UPLOAD_LOW=0`, `DARNER_LENT_HEAP=0` | lists' upload memory above 2^40, no view heap for lists without one, as before |
+| `YASMANI_BVH_BUILDER=1` | the builder's stages run |
+| `YASMANI_HW_RT=1` | the card's ray-tracing hardware in its place (above) |
+| `YASMANI_BVH_FENCES=0` | no fences around the builder's buffer atomics (beloooo's 72e748ea has them too) |
+| `YASMANI_BVH_SIZES_WAIT=1` | submissions that ask for structures' sizes are waited for (off: no help, slow) |
+| `YASMANI_BVH_BOUNDS=0` | the builder's accesses are not bounded |
+| `YASMANI_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics); every 600 frames a line "bvh trace summary" counts, for the whole run, the copies made while the size's place held another value and the copies that land on another |
+| `YASMANI_BVH_TRACE=1` | logs what sizes are asked, when they came, and the copies (diagnostics) |
+| `YASMANI_BVH_SIZE_ANSWER=0` | leaves compacted-size slots to the builder's own late store (on by default) |
+| `YASMANI_BVH_QUARANTINE=1` | nothing it stores comes back to title memory |
+| `YASMANI_RT_FAULT_MB` | the budget for pages taken by faults (1024 MiB) |
+| `YASMANI_RT_FAULT_KEEP=0` | keep the old, once-only count of 2048 faulted pages |
+| `YASMANI_MEMORY_CARD_MB` | the most of it on the card (4096) |
+| `YASMANI_MEMORY_OWNED=0` | the kernel is asked what was written in the arenas and the directory, as before (on: `memory.rs` tells its own writes) |
+| `YASMANI_MEMORY_DUMP=<folder>` | a file `go` there writes the arenas out (diagnostics) |
+| `YASMANI_UPLOAD_LOW=0`, `YASMANI_LENT_HEAP=0` | lists' upload memory above 2^40, no view heap for lists without one, as before |
 
 Every ten seconds the log has a line "title memory by address: ..." with pages,
 dispatches, faults and what came.
@@ -148,23 +148,23 @@ dispatches, faults and what came.
 ## Known gaps
 
 - Dynamic structures overlap each other (8 of 65 good in run light-10, 48 of
-  275 in light-15). Part of the cause, run light-11's trace (`DARNER_BVH_TRACE=1`): the title asks for a new
+  275 in light-15). Part of the cause, run light-11's trace (`YASMANI_BVH_TRACE=1`): the title asks for a new
   structure's compacted size, reads it one or two frames later without looking
   whether it is there, takes memory of that size and has the structure copied
   into it. Our submissions land up to two frames late; the title read what the
   slot held before, another structure's size, and the copy wrote over the
-  neighbours. Waiting for a submission that asks (`DARNER_BVH_SIZES_WAIT=1`)
+  neighbours. Waiting for a submission that asks (`YASMANI_BVH_SIZES_WAIT=1`)
   did not mend it and costs some 20 ms a frame (light-15): the title asks in
   every frame, and what it read was as old as before. Open. With
-  `DARNER_THIN` the title's submit calls return at once
-  (`DARNER_ASYNC_SUBMIT`) and the title runs up to a frame ahead of our
+  `YASMANI_THIN` the title's submit calls return at once
+  (`YASMANI_ASYNC_SUBMIT`) and the title runs up to a frame ahead of our
   submitting thread, so a wait there comes after the title has read the slot;
   the slot is reused by the next frame's asking, and the title reads it in
   the same frame. Holding the title at its present did not change it;
   holding its submit of the asking list until the size had landed gave up
   (30-150 ms): the asking submission is not sent while the title is held,
   and it runs behind the frame before on the one host queue (runs of
-  2026-11-28, RTX 5080, the summary line of `DARNER_BVH_TRACE`: hundreds of
+  2026-11-28, RTX 5080, the summary line of `YASMANI_BVH_TRACE`: hundreds of
   copies landing on others right after loading and at cutscene changes, next
   to none in a steady scene).
 - Dynamic structures could overlap each other (8 of 65 good in run light-10,
@@ -172,16 +172,16 @@ dispatches, faults and what came.
   size, reads it one or two frames later without looking whether it is there,
   takes memory of that size and has the structure copied into it. Our
   submissions land late, so it could read another structure's size. With
-  `DARNER_BVH_SIZE_ANSWER` (on unless `0`), the builder's prebuild and
+  `YASMANI_BVH_SIZE_ANSWER` (on unless `0`), the builder's prebuild and
   batched-build methods are watched and its own maximum size for those inputs
   is in the slot when the title reads it. A slot that holds such an answer
   keeps it against the builder's late store until the title asks for another
   kind of information there. Waiting for a submission that asks
-  (`DARNER_BVH_SIZES_WAIT=1`) did not mend it and cost some 20 ms a frame
+  (`YASMANI_BVH_SIZES_WAIT=1`) did not mend it and cost some 20 ms a frame
   (light-15).
 - What a structure that was written over says of its size sent the builder's
   copy of it through gigabytes of other structures; bounded now
-  (`DARNER_BVH_BOUNDS`). Pages touched that are not there: 2,500 a frame
+  (`YASMANI_BVH_BOUNDS`). Pages touched that are not there: 2,500 a frame
   before, 90 after (the dorm).
 - The card's time in the dorm with the builder (timing run light-13, title's
   commands 84 ms): `CopyForBVHUpdate` 13.3 ms in 63 dispatches (before the
@@ -201,12 +201,12 @@ dispatches, faults and what came.
   of two boxes entered at the same distance, and the result for a ray exactly
   through an edge.
 
-## Without rays: the stand-in (`crates/darner-gpu/src/ambient.rs`)
+## Without rays: the stand-in (`crates/yasmani-gpu/src/ambient.rs`)
 
 Without structures every ray misses. The title's program that resolves the
 diffuse light of its screen probes (`CS_ScreenProbes_TemporalResolve_*`, list
 184 of a frame) then leaves the sky's light outdoors, nothing indoors, and in
-blocks of tiles what the probes' memory held. `DARNER_AMBIENT=<share>` raises
+blocks of tiles what the probes' memory held. `YASMANI_AMBIENT=<share>` raises
 it to an estimate right after that program: the title keeps, for its own screen
 traces, the light visible surfaces send out (`CS_CacheScreenSpaceRadiance`,
 1280x720, the frame before); its mean in 64x36 cells is gathered at 160x90
@@ -216,24 +216,24 @@ normal and a shade in creases. So level and tint follow the hour, the room and
 its lamps. What the program left counts up to four times the estimate.
 
 Where it can be put, and the crease shade, are beloooo's (VIctory-Belobug-AMD
-06031237, 4f45ab88, cd9f78ce); `DARNER_AMBIENT=constant:<level>` is that
+06031237, 4f45ab88, cd9f78ce); `YASMANI_AMBIENT=constant:<level>` is that
 fork's constant.
 
 | variable | does |
 |---|---|
-| `DARNER_AMBIENT=<share>` | the estimate, 1 all of it (unset: the title's own) |
-| `DARNER_AMBIENT=constant:<level>` | the same light everywhere |
-| `DARNER_AMBIENT_SHADE=<strength>,<metres>` | the creases (1,0.6) |
-| `DARNER_AMBIENT_AIR=<multiple>` | what the air scatters is bounded by a multiple of the light around (off: the brown veil in the day room stays with it, light-14) |
+| `YASMANI_AMBIENT=<share>` | the estimate, 1 all of it (unset: the title's own) |
+| `YASMANI_AMBIENT=constant:<level>` | the same light everywhere |
+| `YASMANI_AMBIENT_SHADE=<strength>,<metres>` | the creases (1,0.6) |
+| `YASMANI_AMBIENT_AIR=<multiple>` | what the air scatters is bounded by a multiple of the light around (off: the brown veil in the day room stays with it, light-14) |
 
 It is off while the builder runs.
 
 ## Where to look
 
-- `crates/darner-shader/src/bvh.rs`: the reference for the node test.
-- `crates/darner-shader/src/emit/lower.rs`: the lowering of the two
+- `crates/yasmani-shader/src/bvh.rs`: the reference for the node test.
+- `crates/yasmani-shader/src/emit/lower.rs`: the lowering of the two
   instructions and of memory by address (`Lower::memory`).
-- `crates/darner-shader/src/resource.rs`: address tracking for descriptors
+- `crates/yasmani-shader/src/resource.rs`: address tracking for descriptors
   and raw addresses.
-- `crates/darner-gpu/src/pipeline.rs`, `draw.rs`: the builder rule and the
+- `crates/yasmani-gpu/src/pipeline.rs`, `draw.rs`: the builder rule and the
   host side of root views and title memory.

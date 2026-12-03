@@ -170,19 +170,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner"
+name = "yasmani"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
  "clap",
- "darner-core",
- "darner-formats",
- "darner-game",
- "darner-hle",
- "darner-loader",
- "darner-pe",
- "darner-shader",
+ "yasmani-core",
+ "yasmani-formats",
+ "yasmani-game",
+ "yasmani-hle",
+ "yasmani-loader",
+ "yasmani-pe",
+ "yasmani-shader",
  "memchr",
  "tempfile",
  "walkdir",
@@ -190,7 +190,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-core"
+name = "yasmani-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -202,16 +202,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-formats"
+name = "yasmani-formats"
 version = "0.1.0"
 
 [[package]]
-name = "darner-game"
+name = "yasmani-game"
 version = "0.1.0"
 dependencies = [
- "darner-core",
- "darner-formats",
- "darner-loader",
+ "yasmani-core",
+ "yasmani-formats",
+ "yasmani-loader",
  "memchr",
  "thiserror",
  "tracing",
@@ -220,15 +220,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-gpu"
+name = "yasmani-gpu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
- "darner-formats",
- "darner-pipeline",
- "darner-shader",
- "darner-simd",
+ "yasmani-formats",
+ "yasmani-pipeline",
+ "yasmani-shader",
+ "yasmani-simd",
  "mimalloc",
  "tempfile",
  "tracing",
@@ -238,15 +238,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-hle"
+name = "yasmani-hle"
 version = "0.1.0"
 dependencies = [
- "darner-core",
- "darner-formats",
- "darner-gpu",
- "darner-loader",
- "darner-pe",
- "darner-simd",
+ "yasmani-core",
+ "yasmani-formats",
+ "yasmani-gpu",
+ "yasmani-loader",
+ "yasmani-pe",
+ "yasmani-simd",
  "opus-pure",
  "tempfile",
  "tracing",
@@ -258,13 +258,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-loader"
+name = "yasmani-loader"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
- "darner-core",
- "darner-pe",
+ "yasmani-core",
+ "yasmani-pe",
  "tempfile",
  "thiserror",
  "tracing",
@@ -272,7 +272,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-pe"
+name = "yasmani-pe"
 version = "0.1.0"
 dependencies = [
  "object",
@@ -280,18 +280,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-pipeline"
+name = "yasmani-pipeline"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
- "darner-core",
+ "yasmani-core",
  "tempfile",
  "tracing",
 ]
 
 [[package]]
-name = "darner-shader"
+name = "yasmani-shader"
 version = "0.1.0"
 dependencies = [
  "blake3",
@@ -302,7 +302,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "darner-simd"
+name = "yasmani-simd"
 version = "0.1.0"
 dependencies = [
  "tracing",
