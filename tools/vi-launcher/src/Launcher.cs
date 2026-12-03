@@ -74,8 +74,8 @@ namespace VILauncher
                 Note = "Mémoire unifiée (Resizable BAR) · ~44 ms/image mesurés ici en 720p",
                 ExeKey = "sandbar_exe", DefaultExe = Path.Combine(Downloads, @"victory-sandbar\target\release\victory.exe"),
                 HomeDefault = Path.Combine(Downloads, "sandbar-home"), Color = "#9B4DCA" },
-            new Engine { Key = "yasmani", Name = "Projet Yasmani", Author = "kaazyxx · fork de Darner (TrustNo1)", Prefix = "YASMANI_",
-                Note = "Darner optimisé RTX 12 Go (Resizable BAR) · ~30 ms/image mesurés ici en 720p",
+            new Engine { Key = "yasmani", Name = "Projet Yasmani", Author = "kaazyxx", Prefix = "YASMANI_",
+                Note = "Optimisé RTX 12 Go (Resizable BAR) · ~30 ms/image mesurés ici en 720p",
                 ExeKey = "yasmani_exe", DefaultExe = Path.Combine(Downloads, @"projet-yasmani\target\release\yasmani.exe"),
                 HomeDefault = Path.Combine(Local, "yasmani"), Color = "#E0457B" },
         };

@@ -6,7 +6,7 @@
   <br>
 </h1>
 
-<h4 align="center">The Xbox Series build of an Xbox title on a Windows PC with an NVIDIA RTX card, from your own copy: Darner, tuned and measured on an RTX 5070 12 GB.</h4>
+<h4 align="center">The Xbox Series build of an Xbox title on a Windows PC with an NVIDIA RTX card, from your own copy, tuned and measured on an RTX 5070 12 GB.</h4>
 
 <p align="center">
   <a href="#where-it-stands">Where it stands</a> |
@@ -26,11 +26,8 @@
 > Microsoft or by NVIDIA. There are **no releases and no installers**: anyone offering you a
 > "Yasmani.exe", a password-protected zip or a "playtest" download is not us.
 
-Projet Yasmani is a fork of **[Darner](https://codefloe.com/TrustNo1/Darner)** (TrustNo1 and its
-many contributors, the continuation of VIctory-NVIDIA). It keeps everything Darner does and adds
-memory work measured on one NVIDIA RTX 12 GB PC. Darner's own README, with every setting, is in
-[docs/README-darner.md](docs/README-darner.md): read `DARNER_` as `YASMANI_` and `darner.exe` as
-`yasmani.exe`.
+Every setting is documented in [docs/settings-reference.md](docs/settings-reference.md) (written with the
+older `DARNER_` names: read them as `YASMANI_`, and `darner.exe` as `yasmani.exe`).
 
 ## Where it stands
 
@@ -39,7 +36,7 @@ memory work measured on one NVIDIA RTX 12 GB PC. Darner's own README, with every
 | **PC** | Windows 11, Intel Core i7-12700KF, 32 GB RAM, **GeForce RTX 5070 12 GB**, resizable BAR on |
 | **Settings** | Series S profile, 1280x720, no DLSS, no frame generation, ray tracing off |
 | **Rendered frame rate** | **about 30.2 ms a frame, about 33 frames a second**, in the opening rooms |
-| **Before this fork (Darner as it is)** | about 34.2 ms a frame, about 29 frames a second, same rooms |
+| **Before this project's changes** | about 34.2 ms a frame, about 29 frames a second, same rooms |
 | **With DLSS Quality and frame generation** | **53-55 fps shown** at 2x (27 rendered), **76 fps shown** at 3x (25 rendered) |
 | **Crashes and device losses** | none in the measured runs (about 30 runs of 4 minutes each, 2026-12-03) |
 
@@ -96,14 +93,14 @@ command line with `--set NAME=value`.
 
 | Change | Why | Measured here |
 |---|---|---|
-| **Memory windows in card memory on 12 GB cards** (`YASMANI_WINDOWS_BAR_MB=4096` from a 10 GiB card budget instead of 14) | The game's memory windows live in card memory the CPU writes through resizable BAR, instead of PC memory the card reads over PCIe. Darner did this only for 16 GB cards or PCs with little RAM; an RTX 5070 reports about 10.3 GB. | **34.2 → 31.7 ms** a frame (4 and 2 runs) |
+| **Memory windows in card memory on 12 GB cards** (`YASMANI_WINDOWS_BAR_MB=4096` from a 10 GiB card budget instead of 14) | The game's memory windows live in card memory the CPU writes through resizable BAR, instead of PC memory the card reads over PCIe. It used to be done only for 16 GB cards or PCs with little RAM; an RTX 5070 reports about 10.3 GB. | **34.2 → 31.7 ms** a frame (4 and 2 runs) |
 | **Refreshes merged as lists are recorded** (`YASMANI_MERGE_REFRESH`) | The submitting thread looked through about 8,800 refresh steps a frame, about 7,800 of which copied nothing. Refreshes of one copy are merged on the recording threads while only refreshes and fills stand between them: the same span the submission took anyway. | **31.3 → 30.2 ms** a frame (3 runs each) |
 | **VI Launcher** | A small Windows launcher with an OPTIONS page: DLSS, frame generation, console profile, FPS cap, video memory limit, shader preload, clearing the shader cache. It reads the title's own art from your dump and ships none. | — |
 | **Bench script** (`tools/bench/measure.ps1`) | Starts the game on a home of its own, walks into the opening rooms with scripted keys, samples the frame time every 5 s. | — |
 | **Windows' table read-locked, new windows made outside the lock** (from VIctory-SandBar d0132b24) | Recording threads no longer queue behind each other on a write lock to look up an existing window. | no change standing or turning on this 12-core CPU (SandBar: waits 66.5 -> 5 ms on an RTX 3080 PC) |
 | **`YASMANI_DYNAMIC_CHUNK=<slots>`** (off; from VIctory-SandBar) | Each recording thread takes dynamic descriptor slots 256 at a time instead of locking the heap for every table. | no change here (31.2 vs 31.0 ms standing, same spikes turning); left off |
 | **`YASMANI_SLEEP0=spin:<n>|yield`** (off; new) | The title's `Sleep(0)` (about 13 a frame on the thread that paces each frame, 0.16 ms each) spins in place or yields only on its own core instead of Windows' `Sleep(0)`. | no change (29.8-32.2 ms either way): those waits are for the title's other threads' work |
-| **Name and logo** | Darner renamed to Yasmani everywhere (`yasmani.exe`, `YASMANI_*`, `%LOCALAPPDATA%\yasmani`); an original logo. | — |
+| **Name and logo** | `yasmani.exe`, `YASMANI_*`, `%LOCALAPPDATA%\yasmani`; an original logo. | — |
 
 ## Known problems
 
@@ -113,7 +110,7 @@ command line with `--set NAME=value`.
   game's own threads run ~25 ms a frame. DLSS mainly buys picture quality here; **frame generation buys
   frames shown**: DLSS Quality with 2x showed **53-55 fps** (27 rendered), with 3x **76 fps** (25 rendered).
 - **One device hang in about 40 bench runs** (~2.7 hours, 2026-12-03; `0x887A0006`, no page fault):
-  about 0.4 an hour, against 0.52 an hour PortWatch reports for Darner.
+  about 0.4 an hour.
 
 - **The submitting thread is still the limit** on this PC: about 21 ms of a 30 ms frame go to
   preparing submissions (asking the write watch 3.4 ms, the lists' steps 7.8 ms, copies in the
@@ -122,8 +119,8 @@ command line with `--set NAME=value`.
 - **Measured on one PC.** Other cards, especially 8 GB ones, may need `YASMANI_WINDOWS_BAR_MB=0`;
   please report your card, its memory and your frame rate.
 - **The first run of every build stutters** while shaders build; preload them (F1 > TOOLS).
-- **Ray tracing stays off**: on, it is slow and the picture breaks, as in Darner.
-- Everything Darner lists under *What is known to be wrong* applies here too.
+- **Ray tracing stays off**: on, it is slow and the picture breaks.
+- More known problems are listed in [docs/settings-reference.md](docs/settings-reference.md).
 
 ## How it fits together
 
@@ -145,9 +142,8 @@ command line with `--set NAME=value`.
 
 ## Credits
 
-- **[Darner](https://codefloe.com/TrustNo1/Darner)**, TrustNo1 and all its contributors
-  ([CREDITS.md](CREDITS.md)), and every project Darner credits
-  ([docs/README-darner.md](docs/README-darner.md#credits)): the code this fork is built on.
+- Projet Yasmani is a modified version of **Darner** (TrustNo1 and its contributors, listed in
+  [CREDITS.md](CREDITS.md)), as the GPL requires to be stated.
 - **[VIctory](https://github.com/Marvisak/VIctory)** (Marvisak), where this line of work started.
 - **[VIctory-SandBar](https://github.com/SandBar-developer/VIctory-SandBar)**, for the idea of placing
   the title's memory in card memory the CPU maps, and
@@ -157,4 +153,4 @@ command line with `--set NAME=value`.
 
 ## License
 
-GPL-3.0-or-later, like Darner: see [LICENSE](LICENSE).
+GPL-3.0-or-later: see [LICENSE](LICENSE).
