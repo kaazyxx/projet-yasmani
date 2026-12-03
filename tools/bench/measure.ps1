@@ -6,7 +6,10 @@ param(
     [string]$Tag = 'run',
     [string[]]$Set = @(),
     [string]$Log = 'warn',
-    [string]$Keys = ''
+    [string]$Keys = '',
+    # Menu settings (YASMANI_MENU_*: DLSS, frame generation, preset...) are read only from the
+    # settings file, not from --set: these lines go in it for this run and are taken out after.
+    [string[]]$Menu = @()
 )
 # Bench of Projet Yasmani: starts `yasmani play` on a home of its own (its own cache and logs;
 # the progression save of the last bench run is removed, so scripted Enter presses start a new
@@ -29,6 +32,12 @@ $env:YASMANI_HOME = $HomeDir
 $env:YASMANI_LOG = $Log
 $args_ = @('play', $Game, '--set', "YASMANI_KEYS=$keys")
 foreach ($s in $Set) { $args_ += @('--set', $s) }
+$settings = Join-Path $HomeDir 'yasmani-settings.txt'
+$before = if (Test-Path $settings) { [IO.File]::ReadAllText($settings) } else { $null }
+if ($Menu.Count -gt 0) {
+    $keep = if ($before) { ($before -split "`r?`n") | Where-Object { $l = $_; -not ($Menu | Where-Object { $l.StartsWith(($_ -split '=')[0] + '=') }) } } else { @() }
+    [IO.File]::WriteAllText($settings, ((@($keep) + $Menu) -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding($false)))
+}
 $out = Join-Path $HomeDir "measure-$Tag.txt"
 "start $(Get-Date -Format o) args: $($args_ -join ' ')" | Set-Content -Encoding utf8 $out
 $p = Start-Process -FilePath $Exe -ArgumentList $args_ -WorkingDirectory (Split-Path $Exe) -PassThru
@@ -41,4 +50,5 @@ while (((Get-Date) - $t0).TotalSeconds -lt $Seconds) {
     if (-not (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) -and -not (Get-Process -Name yasmani -ErrorAction SilentlyContinue)) { "$el`texited" | Add-Content $out; break }
 }
 Get-Process -Name yasmani -ErrorAction SilentlyContinue | Stop-Process -Force
+if ($Menu.Count -gt 0) { if ($null -ne $before) { [IO.File]::WriteAllText($settings, $before, (New-Object Text.UTF8Encoding($false))) } else { Remove-Item $settings -ErrorAction SilentlyContinue } }
 "end $(Get-Date -Format o)" | Add-Content $out

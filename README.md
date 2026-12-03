@@ -40,7 +40,7 @@ memory work measured on one NVIDIA RTX 12 GB PC. Darner's own README, with every
 | **Settings** | Series S profile, 1280x720, no DLSS, no frame generation, ray tracing off |
 | **Rendered frame rate** | **about 30.2 ms a frame, about 33 frames a second**, in the opening rooms |
 | **Before this fork (Darner as it is)** | about 34.2 ms a frame, about 29 frames a second, same rooms |
-| **With DLSS and frame generation** | 2x to 4x that many frames shown (F1, or the launcher's OPTIONS) |
+| **With DLSS Quality and frame generation** | **53-55 fps shown** at 2x (27 rendered), **76 fps shown** at 3x (25 rendered) |
 | **Crashes and device losses** | none in the measured runs (about 30 runs of 4 minutes each, 2026-12-03) |
 
 How it was measured, on 2026-12-03: `tools/bench/measure.ps1`, release build, the median of the
@@ -106,11 +106,11 @@ command line with `--set NAME=value`.
 
 ## Known problems
 
-- **The limit is the CPU side, not the pixels.** On this PC, Series S at 960x540 with DLSS Performance
-  measured the same ~31 ms a frame as 1280x720 without DLSS (two runs each, 2026-12-03): the card is
+- **The limit is the CPU side, not the pixels.** On this PC the LOW preset (960x540, DLSS Performance)
+  measured 30.7 and 31.2 ms a frame against ~31 ms at 1280x720 without DLSS (2026-12-03): the card is
   busy ~21.5 of ~26 ms in a timeline, mostly in passes whose cost does not scale with the size, and the
-  game's own threads run ~25 ms a frame. DLSS mainly buys picture quality here; frame generation buys
-  frames shown.
+  game's own threads run ~25 ms a frame. DLSS mainly buys picture quality here; **frame generation buys
+  frames shown**: DLSS Quality with 2x showed **53-55 fps** (27 rendered), with 3x **76 fps** (25 rendered).
 - **One device hang in about 40 bench runs** (~2.7 hours, 2026-12-03; `0x887A0006`, no page fault):
   about 0.4 an hour, against 0.52 an hour PortWatch reports for Darner.
 
