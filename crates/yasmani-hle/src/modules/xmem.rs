@@ -1112,7 +1112,9 @@ pub extern "system" fn XMemFreeDefault(address: *mut c_void, _attributes: u64) {
             dealloc(user.sub(header.layout.align()), header.layout);
         } else {
             yasmani_gpu::title_memory_freed(header.reservation as usize, header.layout.size());
-            VirtualFree(header.reservation, 0, MEM_RELEASE);
+            if VirtualFree(header.reservation, 0, MEM_RELEASE) != 0 {
+                yasmani_gpu::title_memory_decommitted(header.reservation as usize, header.layout.size());
+            }
         }
     }
 }
@@ -4765,10 +4767,32 @@ extern "system" fn title_virtual_free(address: *mut c_void, size: usize, kind: u
     if kind & (MEM_PRESERVE_PLACEHOLDER | MEM_COALESCE_PLACEHOLDERS) == 0 {
         yasmani_gpu::title_memory_freed(address as usize, size);
     }
+    // What a decommit or release takes away, before the call: a release of a whole allocation
+    // names no size (the region at the address is what goes).
+    let freeing = kind & (MEM_PRESERVE_PLACEHOLDER | MEM_COALESCE_PLACEHOLDERS) == 0 && !address.is_null();
+    let span = freeing.then(|| {
+        if size != 0 {
+            size
+        } else {
+            use yasmani_gpu::memcalls::sys::{MEMORY_BASIC_INFORMATION, VirtualQuery};
+            // SAFETY: plain data the query fills in.
+            let mut info: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
+            // SAFETY: our own process and a sized structure.
+            if unsafe { VirtualQuery(address, &mut info, size_of_val(&info)) } != 0 { info.RegionSize } else { 0 }
+        }
+    });
     // SAFETY: the title's own arguments.
     let ok = unsafe { VirtualFree(address, size, kind) };
     if ok != 0 && kind & (MEM_PRESERVE_PLACEHOLDER | MEM_COALESCE_PLACEHOLDERS) == 0 {
         yasmani_gpu::stream_retire::record_unmapped(address as usize, size);
+    }
+    // Windows sets no write-watch bit for a decommit or a fresh commit: host copies there would
+    // keep the old bytes (crbns/victory-tapin 3dba942c).
+    if ok != 0
+        && let Some(len) = span
+        && len != 0
+    {
+        yasmani_gpu::title_memory_decommitted(address as usize, len);
     }
     if ok != 0
         && kind & MEM_COALESCE_PLACEHOLDERS != 0

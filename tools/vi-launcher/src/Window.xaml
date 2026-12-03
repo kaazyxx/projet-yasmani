@@ -225,6 +225,8 @@
             <TextBlock Grid.Row="4" Text="Limite de mémoire vidéo" Foreground="White" FontSize="16" VerticalAlignment="Center"/>
             <ComboBox x:Name="OptVram" Grid.Row="4" Grid.Column="1" Height="36" FontSize="14"/>
           </Grid>
+          <CheckBox x:Name="OptZrox" Margin="0,10,0,0" Foreground="#F3DDF0" FontSize="14"
+                    Content="Lancer le menu Z-ROX avec le jeu (F4 en jeu : passer cinématiques et missions, téléportation, véhicules…)"/>
           <CheckBox x:Name="OptPreload" Margin="0,16,0,0" Foreground="#F3DDF0" FontSize="14"
                     Content="Préparer tous les shaders avant de jouer (long une fois, puis beaucoup moins de saccades)"/>
           <StackPanel Orientation="Horizontal" Margin="0,26,0,0">

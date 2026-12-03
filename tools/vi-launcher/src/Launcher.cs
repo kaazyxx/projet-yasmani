@@ -292,6 +292,7 @@ namespace VILauncher
             Pick(Find<ComboBox>("OptFps"), get("MENU_FPS", "1000"));
             Pick(Find<ComboBox>("OptVram"), get("VRAM_BUDGET_MB", ""));
             Find<CheckBox>("OptPreload").IsChecked = cfg.Get(e.Key + "_preload", "0") == "1";
+            Find<CheckBox>("OptZrox").IsChecked = cfg.Get("zrox", "0") == "1";
             Find<TextBlock>("OptStatus").Text = "";
         }
 
@@ -321,6 +322,7 @@ namespace VILauncher
             }
             File.WriteAllLines(f, lines.ToArray(), new UTF8Encoding(false));
             cfg.Set(e.Key + "_preload", Find<CheckBox>("OptPreload").IsChecked == true ? "1" : "0");
+            cfg.Set("zrox", Find<CheckBox>("OptZrox").IsChecked == true ? "1" : "0");
             cfg.Save();
             Find<TextBlock>("OptStatus").Text = "Enregistré. S'applique au prochain lancement.";
         }
@@ -444,6 +446,10 @@ namespace VILauncher
             {
                 Directory.CreateDirectory(HomeOf(e));
                 Process.Start(psi);
+                // Z-ROX waits for the game by itself, then puts its menu in (F4).
+                string zrox = cfg.Get("zrox_exe", Path.Combine(Downloads, @"VILauncher\Z-ROX\Z-ROX.exe"));
+                if (cfg.Get("zrox", "0") == "1" && File.Exists(zrox))
+                    Process.Start(new ProcessStartInfo(zrox) { WorkingDirectory = Path.GetDirectoryName(zrox), WindowStyle = ProcessWindowStyle.Minimized });
                 Status("Lancé avec " + e.Name + ". Le premier lancement prépare les shaders : ça peut prendre plusieurs minutes.");
                 win.WindowState = WindowState.Minimized;
             }

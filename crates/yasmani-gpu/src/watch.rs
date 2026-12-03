@@ -5803,6 +5803,60 @@ pub fn title_memory_unmapping(at: usize, len: usize) {
     }
 }
 
+/// The title decommitted or released memory of its own, `[at, at + len)` (the host call has
+/// returned and succeeded). Its pages read as zeros from now on, and again after a commit, with
+/// no write-watch bit set (Windows sets none for a decommit or a fresh commit), so a host copy of
+/// write-watched memory there kept the bytes from before and every check said "nothing new"
+/// over them. The pages are noted written here, as our own writes are ([`wrote`]): the next
+/// refresh of each copy over them takes the zeros (or what the title wrote since). From
+/// crbns/victory-tapin 3dba942c (2026-11-28).
+pub fn title_memory_decommitted(at: usize, len: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    if len == 0 {
+        return;
+    }
+    let end = at.saturating_add(len);
+    let (first, last) = (at / PAGE, end.div_ceil(PAGE));
+    // A release of a big reservation: only the pages host copies cover.
+    const MOST: usize = 1 << 18;
+    let ranges: Vec<(usize, usize)> = if last - first <= MOST {
+        vec![(first, last)]
+    } else {
+        crate::shadow::spans()
+            .into_iter()
+            .map(|(start, bytes, _)| (start as usize, (start + bytes) as usize))
+            .filter(|&(a, b)| a < end && at < b)
+            .map(|(a, b)| (a.max(at) / PAGE, b.min(end).div_ceil(PAGE)))
+            .collect()
+    };
+    let mut noted = 0u64;
+    {
+        let mut j = journal_mut();
+        let now = next_asking();
+        j.ahead_asked = j.ahead_asked.max(now);
+        for (a, b) in ranges {
+            for page in a..b {
+                j.note(page, WHOLE, now);
+                noted += 1;
+            }
+        }
+    }
+    let calls = DECOMMITTED[0].fetch_add(1, Relaxed) + 1;
+    let pages = DECOMMITTED[1].fetch_add(noted, Relaxed) + noted;
+    if calls <= 16 || calls.is_power_of_two() {
+        tracing::info!(
+            calls,
+            pages,
+            at = format_args!("{at:#x}"),
+            len,
+            "title memory decommitted or released: its pages noted written, so host copies take the zeros"
+        );
+    }
+}
+
+/// Since the start: [`title_memory_decommitted`] calls, and the 64 KiB pages they noted written.
+pub(crate) static DECOMMITTED: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
 /// The title is about to free or decommit memory of its own,
 /// `[at, at + len)`, or with no length the whole allocation at `at`: what
 /// was noted of its blocks (guarded, clean, absent) would be taken for true
