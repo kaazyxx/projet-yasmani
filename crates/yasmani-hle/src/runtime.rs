@@ -370,8 +370,53 @@ pub fn use_console_timers() {
         );
         timeBeginPeriod(1);
     }
+    finer_timer();
+    ahead_on_the_card();
     ahead_of_other_programs();
     yasmani_gpu::place_process();
+}
+
+/// `YASMANI_TIMER_US=<n>` (unset: the 1 ms of `timeBeginPeriod`): asks Windows
+/// for a timer of `n` microseconds (500 is the finest most PCs give), so the
+/// title's short waits (its audio mixer, its job threads' Sleep(1)) wake
+/// closer to when they asked. The system keeps the finest any program asked for.
+#[cfg(windows)]
+fn finer_timer() {
+    let Some(us) = std::env::var("YASMANI_TIMER_US").ok().and_then(|v| v.trim().parse::<u32>().ok()).filter(|u| *u > 0) else {
+        return;
+    };
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtSetTimerResolution(desired: u32, set: u8, current: *mut u32) -> i32;
+    }
+    let mut current = 0u32;
+    // SAFETY: a plain process setting, in 100 ns units; `current` is ours.
+    let status = unsafe { NtSetTimerResolution(us * 10, 1, &mut current) };
+    tracing::info!(status, asked_us = us, got_us = current / 10, "timer resolution (YASMANI_TIMER_US)");
+    println!("timer          {} us asked, {} us given (YASMANI_TIMER_US)", us, current / 10);
+}
+
+/// `YASMANI_GPU_PRIORITY=high|above` (unset: as Windows starts it): the card's scheduler
+/// runs this process's work ahead of other programs' (a browser, Discord, the desktop
+/// itself when they draw with the card), as the console has the card to itself.
+/// `realtime` needs rights a player does not have and is refused (logged).
+#[cfg(windows)]
+fn ahead_on_the_card() {
+    let class = match std::env::var("YASMANI_GPU_PRIORITY").ok().as_deref().map(str::trim) {
+        Some("above") => 3,
+        Some("high") => 4,
+        Some("realtime") => 5,
+        _ => return,
+    };
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn D3DKMTSetProcessSchedulingPriorityClass(process: isize, class: i32) -> i32;
+    }
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    // SAFETY: our own process's pseudo handle and a class from the list above.
+    let status = unsafe { D3DKMTSetProcessSchedulingPriorityClass(GetCurrentProcess() as isize, class) };
+    tracing::info!(status, class, "card scheduling priority (YASMANI_GPU_PRIORITY)");
+    println!("card priority  class {class}: {} (YASMANI_GPU_PRIORITY)", if status == 0 { "set" } else { "refused" });
 }
 
 /// The title's streaming thread runs below normal priority (on the console
