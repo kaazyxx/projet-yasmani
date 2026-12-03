@@ -5389,6 +5389,14 @@ struct Deferred {
     /// last title copy (`DARNER_REFRESH_WITHIN`, on unless `0`): skips
     /// sub-ranges already covered by earlier refreshes in the same run.
     refreshed_spans: std::collections::HashMap<usize, Vec<(usize, usize)>, std::hash::BuildHasherDefault<AddressHash>>,
+    /// Refreshes merged as they are recorded ([`merge_refreshes`]): per host
+    /// copy, the place in `copies` of its last refresh step.
+    merge_last: ByCopy<usize>,
+    /// `copies` looked through up to here, and the first place after the
+    /// last step there that is neither a refresh nor a fill: a refresh may
+    /// grow only a refresh step at or after it.
+    merge_scanned: usize,
+    merge_clean_from: usize,
     /// Ranges declared written by shaders since the list last wrote title
     /// memory (host copy, address, bytes): declaring them again would
     /// change nothing.
@@ -5477,6 +5485,14 @@ impl Deferred {
 
     /// The steps recorded last write title memory: what was brought up to
     /// date before them is not any more.
+    /// Steps were put among the recorded ones (or all were cleared, `len`
+    /// 0): no refresh recorded up to now is grown by a later one.
+    pub(crate) fn forget_merges(&mut self, len: usize) {
+        self.merge_last.clear();
+        self.merge_scanned = len;
+        self.merge_clean_from = len;
+    }
+
     fn title_written(&mut self) {
         self.refreshed.clear();
         self.refreshed_spans.clear();
@@ -5505,6 +5521,7 @@ impl Deferred {
         self.kept.trim();
         self.bound.trim();
         self.refreshed.trim();
+        self.forget_merges(0);
         self.refreshed_spans.trim();
         self.gpu_written.trim();
         self.filled.trim();
@@ -12752,6 +12769,18 @@ fn refresh_within() -> bool {
     *ON.get_or_init(|| crate::switch::on("DARNER_REFRESH_WITHIN"))
 }
 
+/// Refreshes of one host copy merged into one step as the list records them, while only
+/// refreshes and fills stand between (`DARNER_MERGE_REFRESH=0` turns it off): the
+/// submitting thread looked through ~8,800 refresh steps a frame (RTX 5070, prologue), to
+/// take the same span of each copy (`Batch::add`).
+fn merge_refreshes() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DARNER_MERGE_REFRESH").is_none_or(|v| v != "0"))
+}
+
+/// Refresh steps [`merge_refreshes`] did not make.
+pub(crate) static MERGED_REFRESHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Checks whether `[start, end)` is already contained in a sorted, non-overlapping
 /// span list; if not, inserts and merges it and returns `false`.
 fn refresh_within_covers_or_insert(spans: &mut Vec<(usize, usize)>, start: usize, end: usize) -> bool {
@@ -13017,6 +13046,8 @@ impl HostList {
         deferred
             .copies
             .splice(at..at, found.into_iter().map(|(shadow, from, to)| Step::Refresh(shadow, from as usize, (to - from) as usize)));
+        let len = deferred.copies.len();
+        deferred.forget_merges(len);
     }
 
     /// A new host list for one of the title's lists (`crate::list::detach`),
@@ -14407,6 +14438,32 @@ impl HostList {
             if refresh_within_covers_or_insert(spans, address, end) {
                 return;
             }
+        }
+        if merge_refreshes() && !shadow.in_place() {
+            let d = &mut *deferred;
+            // Steps since the last look: past one that is neither a refresh nor a fill (it may
+            // write title memory or hand a copy to the card), earlier refreshes are not grown.
+            let end = d.copies.len();
+            for i in d.merge_scanned.min(end)..end {
+                if !matches!(d.copies[i], Step::Refresh(..) | Step::Fill(..)) {
+                    d.merge_clean_from = i + 1;
+                }
+            }
+            d.merge_scanned = end;
+            if let Some(&at) = d.merge_last.get(&ptr)
+                && at >= d.merge_clean_from
+                && let Some(Step::Refresh(was, from, bytes)) = d.copies.get_mut(at)
+                && std::sync::Arc::ptr_eq(was, shadow)
+            {
+                // The submission's batch takes the span of a copy's refreshes between two
+                // such steps anyway (`Batch::add`); here it is one step instead of many.
+                let to = (*from + *bytes).max(address + len);
+                *from = (*from).min(address);
+                *bytes = to - *from;
+                MERGED_REFRESHES.fetch_add(1, Ordering::Relaxed);
+                return;
+            }
+            d.merge_last.insert(ptr, end);
         }
         deferred
             .copies
