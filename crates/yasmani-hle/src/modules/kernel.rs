@@ -1258,10 +1258,87 @@ pub extern "system" fn SetThreadGroupAffinity(
     unsafe { host_set(thread, &asked, previous) }
 }
 
+/// What the title's `Sleep(0)` does (`YASMANI_SLEEP0`; unset: Windows' own `Sleep(0)`).
+/// `spin:<n>`: `n` pause instructions on the spot, then back to the title (no yield);
+/// `yield`: `SwitchToThread` (gives the core only to a thread ready on it).
+///
+/// Why: the title's thread that paces each frame calls `Sleep(0)` about 13 times a frame
+/// while it waits for its other threads, 0.16 ms each on average with our workers busy
+/// (2026-12-03 timeline, RTX 5070 / i7-12700KF: 2.1 ms a frame on the critical chain).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Sleep0 {
+    Host,
+    Spin(u32),
+    Yield,
+}
+
+fn sleep0() -> Sleep0 {
+    static MODE: std::sync::OnceLock<Sleep0> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        let mode = match std::env::var("YASMANI_SLEEP0").ok().as_deref().map(str::trim) {
+            Some("yield") => Sleep0::Yield,
+            Some(v) if v.starts_with("spin") => {
+                Sleep0::Spin(v.split(':').nth(1).and_then(|n| n.trim().parse().ok()).unwrap_or(256).clamp(1, 1 << 20))
+            }
+            _ => Sleep0::Host,
+        };
+        if mode != Sleep0::Host {
+            tracing::info!(?mode, "the title's Sleep(0) does not go to Windows' Sleep (YASMANI_SLEEP0)");
+        }
+        mode
+    })
+}
+
+/// [`sleep0`]'s way for a `Sleep(0)`; `false` when Windows' own is to run.
+fn sleep0_done() -> bool {
+    match sleep0() {
+        Sleep0::Host => false,
+        Sleep0::Spin(n) => {
+            for _ in 0..n {
+                std::hint::spin_loop();
+            }
+            true
+        }
+        Sleep0::Yield => {
+            #[cfg(windows)]
+            // SAFETY: no arguments.
+            unsafe {
+                windows_sys::Win32::System::Threading::SwitchToThread();
+            }
+            true
+        }
+    }
+}
+
+/// The title's `Sleep` ([`sleep0`] for 0 ms, Windows' otherwise).
+pub extern "system" fn Sleep(ms: u32) {
+    if ms == 0 && sleep0_done() {
+        return;
+    }
+    #[cfg(windows)]
+    // SAFETY: the title's argument.
+    unsafe {
+        windows_sys::Win32::System::Threading::Sleep(ms)
+    }
+}
+
+/// The title's `SleepEx` (as [`Sleep`] when not alertable).
+pub extern "system" fn SleepEx(ms: u32, alertable: i32) -> u32 {
+    if ms == 0 && alertable == 0 && sleep0_done() {
+        return 0;
+    }
+    #[cfg(windows)]
+    // SAFETY: the title's arguments.
+    return unsafe { windows_sys::Win32::System::Threading::SleepEx(ms, alertable) };
+    #[cfg(not(windows))]
+    0
+}
+
 pub(crate) fn module() -> HleModule {
     HleModule {
         name: "kernel",
         dlls: &[
+            "api-ms-win-core-synch-*",
             "kernel32.dll",
             "kernelbase.dll",
             "api-ms-win-core-libraryloader-*",
@@ -1302,6 +1379,8 @@ pub(crate) fn module() -> HleModule {
             hle_export!(SetThreadPriority),
             #[cfg(windows)]
             hle_export!(SetThreadGroupAffinity),
+            hle_export!(Sleep),
+            hle_export!(SleepEx),
         ],
     }
 }

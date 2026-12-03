@@ -146,7 +146,7 @@ mod tests {
     fn strict_policy_reports_missing() {
         let r = HleResolver::new(HostPolicy::none());
         assert_eq!(
-            r.classify("api-ms-win-core-synch-l1-1-0.dll", &name("Sleep")),
+            r.classify("api-ms-win-core-synch-l1-1-0.dll", &name("InitializeSRWLock")),
             None
         );
     }
@@ -175,7 +175,7 @@ mod tests {
     fn shared_api_sets_pass_through_to_host() {
         let r = HleResolver::default();
         assert_eq!(
-            r.classify("api-ms-win-core-synch-l1-2-0.dll", &name("Sleep")),
+            r.classify("api-ms-win-core-synch-l1-2-0.dll", &name("InitializeSRWLock")),
             Some(Provenance::Host)
         );
         // Console-only DLLs never pass through.

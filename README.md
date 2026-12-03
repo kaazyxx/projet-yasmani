@@ -102,6 +102,7 @@ command line with `--set NAME=value`.
 | **Bench script** (`tools/bench/measure.ps1`) | Starts the game on a home of its own, walks into the opening rooms with scripted keys, samples the frame time every 5 s. | — |
 | **Windows' table read-locked, new windows made outside the lock** (from VIctory-SandBar d0132b24) | Recording threads no longer queue behind each other on a write lock to look up an existing window. | no change standing or turning on this 12-core CPU (SandBar: waits 66.5 -> 5 ms on an RTX 3080 PC) |
 | **`YASMANI_DYNAMIC_CHUNK=<slots>`** (off; from VIctory-SandBar) | Each recording thread takes dynamic descriptor slots 256 at a time instead of locking the heap for every table. | no change here (31.2 vs 31.0 ms standing, same spikes turning); left off |
+| **`YASMANI_SLEEP0=spin:<n>|yield`** (off; new) | The title's `Sleep(0)` (about 13 a frame on the thread that paces each frame, 0.16 ms each) spins in place or yields only on its own core instead of Windows' `Sleep(0)`. | no change (29.8-32.2 ms either way): those waits are for the title's other threads' work |
 | **Name and logo** | Darner renamed to Yasmani everywhere (`yasmani.exe`, `YASMANI_*`, `%LOCALAPPDATA%\yasmani`); an original logo. | — |
 
 ## Known problems
