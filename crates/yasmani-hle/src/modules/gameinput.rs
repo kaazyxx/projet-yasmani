@@ -81,6 +81,24 @@ pub fn playstation_pad_present() -> bool {
     }
 }
 
+/// Whether an XInput pad (an Xbox pad, or one that passes for it) is connected now, for the
+/// runner's prompt choice (`YASMANI_PROMPTS=auto`, the default in play).
+pub fn xinput_pad_present() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Input::XboxController::{XINPUT_STATE, XInputGetState};
+        (0..PADS as u32).any(|slot| {
+            let mut state = XINPUT_STATE::default();
+            // SAFETY: room for the state.
+            unsafe { XInputGetState(slot, &mut state) == 0 }
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// Stops the motors of the PlayStation pads read over HID, before the
 /// process ends (XInput pads stop by themselves when it does).
 pub(crate) fn stop_rumble() {

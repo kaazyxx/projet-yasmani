@@ -761,7 +761,29 @@ pub fn run(
     // connected at the start), the title's own Xbox pictures otherwise. (Keys
     // used to be drawn unless YASMANI_PROMPTS said otherwise, so players on a
     // pad saw keys.)
-    if execute && keyboard_selected() {
+    // `YASMANI_PROMPTS=auto` (or unset): a pad connected at the start wins over the keyboard
+    // modes, PlayStation buttons for a PlayStation pad, the title's own Xbox pictures for an
+    // XInput one; with no pad the keyboard modes draw keys as before.
+    let auto = std::env::var("YASMANI_PROMPTS").map_or(true, |p| p.eq_ignore_ascii_case("auto"));
+    let pad = if execute && auto {
+        if yasmani_hle::modules::gameinput::playstation_pad_present() {
+            Some(true)
+        } else if yasmani_hle::modules::gameinput::xinput_pad_present() {
+            Some(false)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some(playstation) = pad {
+        if playstation {
+            println!("prompts        a PlayStation pad is connected: PlayStation buttons");
+            redraw_prompts(&image, build, yasmani_game::prompts::Style::PlayStation);
+        } else {
+            println!("prompts        an Xbox pad is connected: the title's own Xbox pictures");
+        }
+    } else if execute && keyboard_selected() {
         redraw_prompts(&image, build, yasmani_game::prompts::Style::KeyCaps);
     } else if execute && playstation_selected() {
         redraw_prompts(&image, build, yasmani_game::prompts::Style::PlayStation);

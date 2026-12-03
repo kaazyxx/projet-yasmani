@@ -377,10 +377,61 @@ const MNK_BINDINGS: &str = include_str!("../../../bindings.ini");
 /// and the keys the player had set were gone.
 fn default_bindings(file: &Path) -> std::io::Result<()> {
     match std::fs::OpenOptions::new().write(true).create_new(true).open(file) {
-        Ok(mut new) => new.write_all(MNK_BINDINGS.as_bytes()),
+        Ok(mut new) => new.write_all(localized_bindings(MNK_BINDINGS).as_bytes()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
         Err(e) => Err(e),
     }
+}
+
+/// The bindings with each letter key moved to the key at the same place on this PC's keyboard
+/// layout: the defaults are written for a US (QWERTY) keyboard, so on AZERTY "MoveUp = W"
+/// becomes "MoveUp = Z", "MoveLeft = A" becomes "Q" and cover's Q becomes A, as GTA V's own
+/// French keys do; QWERTZ and the other layouts the same way. Only single letters are
+/// moved (named keys, digits, mouse buttons and codes stay), and only on Windows.
+fn localized_bindings(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let Some((name, keys)) = line.split_once('=').filter(|_| !line.trim_start().starts_with('#')) else {
+                return line.to_owned();
+            };
+            let keys: Vec<String> = keys
+                .split(',')
+                .map(|k| {
+                    let t = k.trim();
+                    let moved = (t.len() == 1)
+                        .then(|| t.chars().next())
+                        .flatten()
+                        .filter(char::is_ascii_uppercase)
+                        .and_then(letter_on_this_layout);
+                    match moved {
+                        Some(c) => k.replacen(t, &c.to_string(), 1),
+                        None => k.to_owned(),
+                    }
+                })
+                .collect();
+            format!("{name}={}", keys.join(","))
+        })
+        .chain(std::iter::once(String::new()))
+        .collect::<Vec<_>>()
+        .join("
+")
+}
+
+/// The letter this PC's keyboard layout puts where a US keyboard has `letter` (by scan code).
+#[cfg(windows)]
+fn letter_on_this_layout(letter: char) -> Option<char> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, MAPVK_VSC_TO_VK, MapVirtualKeyExW};
+    // US positions: Q-P 0x10-0x19, A-L 0x1E-0x26, Z-M 0x2C-0x32.
+    const ROWS: [(&str, u32); 3] = [("QWERTYUIOP", 0x10), ("ASDFGHJKL", 0x1E), ("ZXCVBNM", 0x2C)];
+    let sc = ROWS.iter().find_map(|(row, first)| row.find(letter).map(|i| first + i as u32))?;
+    // SAFETY: plain layout queries for this thread.
+    let vk = unsafe { MapVirtualKeyExW(sc, MAPVK_VSC_TO_VK, GetKeyboardLayout(0)) };
+    char::from_u32(vk).filter(char::is_ascii_uppercase)
+}
+
+#[cfg(not(windows))]
+fn letter_on_this_layout(letter: char) -> Option<char> {
+    Some(letter)
 }
 
 const RESOLUTIONS: [&str; 3] = ["1440", "1080to1440", "4k"];
@@ -2665,7 +2716,7 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         let file = home.join("bindings.ini");
         default_bindings(&file).unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), MNK_BINDINGS);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), localized_bindings(MNK_BINDINGS));
         for own in ["Y = E\nSensitivity = 0.3\n", ""] {
             std::fs::write(&file, own).unwrap();
             default_bindings(&file).expect("a file already there is not an error");
