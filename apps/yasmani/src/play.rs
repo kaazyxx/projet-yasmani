@@ -78,7 +78,12 @@ const SETTINGS: &[(&str, &str)] = &[
     // that hold something take memory, and the CPU writes them in place. Downtown fly-through,
     // RTX 5070, 2026-12-01: commit 29.4-29.6 GB against 33.3 GB, same fps and card time.
     // USER TEST BUILD 2026-12-01: the texture park on (no small copies).
-    ("YASMANI_TEX_PARK", "1"),
+    // Mode 2 brings textures in use back onto the card; with the title's group waits left out
+    // where only named resources need them (YASMANI_GROUP_WAITS=named). RTX 5070 + i7-12700KF,
+    // Series S, 2026-12-04, three pairs of 250 s runs: 30.1/29.6/29.9 ms against 30.8/31.0/30.4;
+    // captured frames clean. YASMANI_TEX_PARK=1 and YASMANI_GROUP_WAITS=0 roll back.
+    ("YASMANI_TEX_PARK", "2"),
+    ("YASMANI_GROUP_WAITS", "named"),
     // While a slot waits for its texture it shows a tiny copy of that very texture, not the
     // gray stand-in and not another texture: leaves are drawn with the texture's alpha, and
     // either made trees blink or turn white for a frame (about 200,000 such slots in a
