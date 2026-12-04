@@ -907,6 +907,7 @@ pub fn run(
         for (name, what) in [
             ("YASMANI_TITLE_SPANS", "a title write has only the refreshes it meets made again (from kilo-nvidia)"),
             ("YASMANI_COVERED_REFRESH", "a list leaves out a refresh within one it noted already (from kilo-nvidia)"),
+            ("YASMANI_TEXTURE_BACKOFF", "a quiet guarded texture is hashed on one of two of its turns (from kilo-nvidia)"),
         ] {
             if std::env::var_os(name).is_some_and(|v| v == "1") {
                 println!("{name} is on: {what}");

@@ -19107,6 +19107,15 @@ impl Meter {
                 );
             }
             crate::texture::fill_ahead_line(frames);
+            let [left, blind_reads, blind_bytes] =
+                [0, 1, 2].map(|i| crate::texture::BACKOFF[i].swap(0, Ordering::Relaxed) as f64 / frames);
+            if left > 0.0 || (blind_reads > 0.0 && crate::texture::texture_backoff()) {
+                tracing::info!(
+                    "guarded textures read with no write the guard saw (their turn, or hot), per frame: {blind_reads:.1} read,                      {:.1} MB; {left:.1} turns of quiet ones left out (YASMANI_TEXTURE_BACKOFF={})",
+                    blind_bytes / 1e6,
+                    u8::from(crate::texture::texture_backoff()),
+                );
+            }
             let [cpu_us, cpu_bytes, cpu_textures] =
                 [0, 1, 2].map(|i| crate::texture::DETILED[i].swap(0, Ordering::Relaxed) as f64 / frames);
             let [card_textures, card_dispatches, card_bytes, card_us, card_made, card_refused] =
