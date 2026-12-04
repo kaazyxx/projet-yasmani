@@ -392,14 +392,10 @@ mod tests {
         ("vic_IndirectDrawOffset", render::INDIRECT_DRAW_OFFSET_RVA, 475, render::INDIRECT_DRAW_OFFSET_PROLOGUE),
     ];
 
-    /// No byte another patch of ours writes lies in a function replaced
-    /// whole: its change would be lost with the function. (The TLS redirect
-    /// is the exception the module docs explain; the console-instruction
-    /// patches are made only where the title's code runs, and a replaced
-    /// function's code no longer runs.)
+    /// The places our loader's other patches write (image offset, bytes),
+    /// by name.
     #[cfg(windows)]
-    #[test]
-    fn no_other_patch_of_ours_lies_in_a_replaced_function() {
+    fn our_patches() -> Vec<(String, usize, usize)> {
         let mut ours: Vec<(String, usize, usize)> = Vec::new();
         for s in yasmani_loader::heap_sites::sites() {
             ours.push((format!("heap hook {}", s.name), s.window, usize::from(s.len)));
@@ -421,8 +417,53 @@ mod tests {
                 ours.push(("write site".into(), w as usize, 8));
             }
         }
+        ours
+    }
+
+    /// The title patches ported from ReVIctory beside the recompilation
+    /// (`YASMANI_TITLE_SUBMIT_MERGE`): the bytes each
+    /// writes over in the title.
+    #[cfg(windows)]
+    fn title_patches() -> Vec<(String, usize, usize)> {
+        let m = &yasmani_loader::submit_merge::TITLE;
+        vec![("submit merge".into(), m.window_at + m.site, 7)]
+    }
+
+    /// No byte another patch of ours writes lies in a function replaced
+    /// whole: its change would be lost with the function. (The TLS redirect
+    /// is the exception the module docs explain; the console-instruction
+    /// patches are made only where the title's code runs, and a replaced
+    /// function's code no longer runs.)
+    #[cfg(windows)]
+    #[test]
+    fn no_other_patch_of_ours_lies_in_a_replaced_function() {
+        let mut ours = our_patches();
         assert!(ours.len() > 40, "the lists of our patches were not found");
+        ours.extend(title_patches());
+        let m = &yasmani_loader::submit_merge::TITLE;
+        ours.push(("submit merge window".into(), m.window_at, m.window.len()));
+        ours.push(("submit merge flush call".into(), m.solo_at, m.solo_head.len()));
         for (name, rva, size, _) in TARGETS.iter().chain(&RENDER_TARGETS) {
+            for (what, at, len) in &ours {
+                assert!(at + len <= *rva || *at >= rva + size, "{what} at {at:#x}+{len} lies in {name} ({rva:#x}+{size})");
+            }
+        }
+    }
+
+    /// The title patches ported beside it meet none of our other patches;
+    /// and the bytes the submit merge compares (from the
+    /// type test to the call of the flush list, and that call's first bytes)
+    /// hold none of our other patches either, which would change them first.
+    #[cfg(windows)]
+    #[test]
+    fn the_ported_title_patches_meet_no_other_patch_of_ours() {
+        let ours = our_patches();
+        assert!(ours.len() > 40, "the lists of our patches were not found");
+        let m = &yasmani_loader::submit_merge::TITLE;
+        let mut checked = title_patches();
+        checked.push(("submit merge window".into(), m.window_at, m.window.len()));
+        checked.push(("submit merge flush call".into(), m.solo_at, m.solo_head.len()));
+        for (name, rva, size) in &checked {
             for (what, at, len) in &ours {
                 assert!(at + len <= *rva || *at >= rva + size, "{what} at {at:#x}+{len} lies in {name} ({rva:#x}+{size})");
             }
@@ -503,5 +544,9 @@ mod tests {
         for (name, rva, _, expected) in TARGETS.iter().chain(&RENDER_TARGETS) {
             assert!(rva_bytes(*rva, expected.len()) == *expected, "{name} prologue mismatch at {rva:#x}");
         }
+        // The title patches ported beside it.
+        let m = &yasmani_loader::submit_merge::TITLE;
+        assert!(rva_bytes(m.window_at, m.window.len()) == m.window, "submit merge window mismatch");
+        assert!(rva_bytes(m.solo_at, m.solo_head.len()) == m.solo_head, "submit merge flush call mismatch");
     }
 }
