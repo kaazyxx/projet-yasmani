@@ -903,13 +903,17 @@ pub fn run(
     }
     // The title's submission thread puts its cache-flush list in the call of
     // the lists around it (YASMANI_TITLE_SUBMIT_MERGE=1, from ReVIctory; off
-    // by default). The place's bytes are checked first, and left alone if
-    // they differ.
+    // by default), and the world LOD scale set and held
+    // (YASMANI_LOD_SCALE=0.3..1.0, from ReVIctory; unset: the title's own).
+    // Each place's bytes are checked first, and left alone if they differ.
     #[cfg(windows)]
     if execute {
         let size = image.info().size_of_image as usize;
         // SAFETY: the image stays mapped and nothing of it has run yet.
-        unsafe { yasmani_loader::submit_merge::apply_asked(image.base(), size) };
+        unsafe {
+            yasmani_loader::submit_merge::apply_asked(image.base(), size);
+            yasmani_loader::detail::apply_asked(image.base(), size);
+        }
     }
     // Switches of the graphics layer read later, at its first submissions:
     // said here, at the start.

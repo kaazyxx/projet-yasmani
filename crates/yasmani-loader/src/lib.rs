@@ -34,6 +34,8 @@ pub mod descriptor_sites;
 #[cfg(windows)]
 pub mod detour;
 #[cfg(windows)]
+pub mod detail;
+#[cfg(windows)]
 pub mod heap_sites;
 pub mod frame_rate;
 pub mod prepare;

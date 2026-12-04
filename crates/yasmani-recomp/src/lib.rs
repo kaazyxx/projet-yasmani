@@ -421,12 +421,16 @@ mod tests {
     }
 
     /// The title patches ported from ReVIctory beside the recompilation
-    /// (`YASMANI_TITLE_SUBMIT_MERGE`): the bytes each
+    /// (`YASMANI_TITLE_SUBMIT_MERGE`, `YASMANI_LOD_SCALE`): the bytes each
     /// writes over in the title.
     #[cfg(windows)]
     fn title_patches() -> Vec<(String, usize, usize)> {
         let m = &yasmani_loader::submit_merge::TITLE;
-        vec![("submit merge".into(), m.window_at + m.site, 7)]
+        let lod = &yasmani_loader::detail::LOD_SCALE;
+        vec![
+            ("submit merge".into(), m.window_at + m.site, 7),
+            ("LOD scale".into(), lod.at, lod.bytes.len()),
+        ]
     }
 
     /// No byte another patch of ours writes lies in a function replaced
@@ -450,8 +454,8 @@ mod tests {
         }
     }
 
-    /// The title patches ported beside it meet none of our other patches;
-    /// and the bytes the submit merge compares (from the
+    /// The title patches ported beside it meet none of our other patches,
+    /// nor one another; and the bytes the submit merge compares (from the
     /// type test to the call of the flush list, and that call's first bytes)
     /// hold none of our other patches either, which would change them first.
     #[cfg(windows)]
@@ -463,11 +467,14 @@ mod tests {
         let mut checked = title_patches();
         checked.push(("submit merge window".into(), m.window_at, m.window.len()));
         checked.push(("submit merge flush call".into(), m.solo_at, m.solo_head.len()));
+        let lod = &yasmani_loader::detail::LOD_SCALE;
         for (name, rva, size) in &checked {
             for (what, at, len) in &ours {
                 assert!(at + len <= *rva || *at >= rva + size, "{what} at {at:#x}+{len} lies in {name} ({rva:#x}+{size})");
             }
         }
+        let (a, b) = (m.window_at..m.window_at + m.window.len(), lod.at..lod.at + lod.bytes.len());
+        assert!(a.end <= b.start || b.end <= a.start, "the two ported patches meet");
     }
 
     #[cfg(windows)]
@@ -548,5 +555,7 @@ mod tests {
         let m = &yasmani_loader::submit_merge::TITLE;
         assert!(rva_bytes(m.window_at, m.window.len()) == m.window, "submit merge window mismatch");
         assert!(rva_bytes(m.solo_at, m.solo_head.len()) == m.solo_head, "submit merge flush call mismatch");
+        let lod = &yasmani_loader::detail::LOD_SCALE;
+        assert!(rva_bytes(lod.at, lod.bytes.len()) == lod.bytes, "LOD scale site mismatch");
     }
 }
