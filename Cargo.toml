@@ -23,6 +23,7 @@ yasmani-formats = { path = "crates/yasmani-formats" }
 yasmani-pipeline = { path = "crates/yasmani-pipeline" }
 yasmani-game = { path = "crates/yasmani-game" }
 yasmani-simd = { path = "crates/yasmani-simd" }
+yasmani-recomp = { path = "crates/yasmani-recomp" }
 
 # External crates
 anyhow = "1.0.104"

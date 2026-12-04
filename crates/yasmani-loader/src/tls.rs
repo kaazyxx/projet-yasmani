@@ -25,6 +25,18 @@ const TLS64_ADDRESS_OF_INDEX: usize = 16;
 const LOAD_LEN: usize = 9;
 const THUNK_SIZE: usize = 32;
 
+/// The TLS index the OS gave the title's image (0 before it is mapped, or
+/// when it got 0 and nothing was redirected): its thread-local block is
+/// `TLS array[index]` on every thread. Kept here because [`redirect`] sets
+/// the image's own `_tls_index` to 0.
+static IMAGE_TLS_INDEX: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// [`IMAGE_TLS_INDEX`]: where code of ours finds the title's thread-local
+/// block (`*(gs:[0x58] + index * 8)`).
+pub fn image_tls_index() -> u32 {
+    IMAGE_TLS_INDEX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Redirects the image's TLS-array loads if the OS gave it an index other
 /// than 0. Returns the number of loads patched.
 ///
@@ -39,6 +51,7 @@ pub(crate) unsafe fn redirect(base: usize, info: &ImageInfo) -> Result<usize> {
     } as *mut u32;
     // SAFETY: as above.
     let index = unsafe { index_at.read() };
+    IMAGE_TLS_INDEX.store(index, std::sync::atomic::Ordering::Relaxed);
     if index == 0 {
         return Ok(0);
     }

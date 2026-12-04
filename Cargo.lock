@@ -816,6 +816,7 @@ dependencies = [
  "yasmani-hle",
  "yasmani-loader",
  "yasmani-pe",
+ "yasmani-recomp",
  "yasmani-shader",
 ]
 
@@ -918,6 +919,16 @@ dependencies = [
  "tempfile",
  "tracing",
  "yasmani-core",
+]
+
+[[package]]
+name = "yasmani-recomp"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+ "windows-sys",
+ "yasmani-game",
+ "yasmani-loader",
 ]
 
 [[package]]

@@ -901,6 +901,18 @@ pub fn run(
             }
         }
     }
+    // Surgical recompilation (YASMANI_RECOMP=1|all or a list such as
+    // sync,lookup,alloc,lod,ring,render, with YASMANI_RECOMP_<GROUP>=0|1 over
+    // it; off by default): hot functions of the title replaced whole by Rust
+    // (`yasmani-recomp`, from ReVIctory). After our other patches, none of
+    // which lies in those functions; each function's bytes are checked first
+    // and one that differs is left as it is.
+    #[cfg(windows)]
+    if execute {
+        let size = image.info().size_of_image as usize;
+        // SAFETY: the image stays mapped and nothing of it has run yet.
+        unsafe { yasmani_recomp::apply_asked(image.base(), size) };
+    }
     if !execute {
         println!("not executing (pass --execute to start the title)");
         return Ok(());

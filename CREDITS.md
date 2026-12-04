@@ -6,6 +6,8 @@ the README's Credits section. Thank you.
 
 The graphics-heap twin, the 256-byte constant buffers and the conditional flag stores come from a contributor's performance fork (the "scarlett" branch, 2026-12-02).
 
+The surgical recompilation (`crates/yasmani-recomp`, `YASMANI_RECOMP`: hot title functions replaced whole by Rust) comes from ReVIctory by ReTerryDavis (GPL-3.0, `crates/victory-recomp`).
+
 The name Darner was suggested by [u/Virtual_Spare_3037](https://www.reddit.com/user/Virtual_Spare_3037/).
 
 - 0x4e454f

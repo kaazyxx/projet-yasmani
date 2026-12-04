@@ -11,6 +11,7 @@ publish.workspace = true
 yasmani-core.workspace = true
 yasmani-pe.workspace = true
 yasmani-loader.workspace = true
+yasmani-recomp.workspace = true
 yasmani-hle.workspace = true
 yasmani-shader = { workspace = true, features = ["host"] }
 yasmani-game.workspace = true

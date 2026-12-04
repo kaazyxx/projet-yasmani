@@ -1,0 +1,24 @@
+[package]
+name = "yasmani-recomp"
+description = "Surgical Rust recompilation of hot title functions (locks, lookups, allocators, LOD, constant ring, slot clear, indirect draws), from ReVIctory."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+yasmani-loader.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Memory",
+] }
+
+[dev-dependencies]
+yasmani-game.workspace = true
+
+[lints]
+workspace = true
