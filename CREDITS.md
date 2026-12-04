@@ -8,6 +8,10 @@ The graphics-heap twin, the 256-byte constant buffers and the conditional flag s
 
 The surgical recompilation (`crates/yasmani-recomp`, `YASMANI_RECOMP`: hot title functions replaced whole by Rust) comes from ReVIctory by ReTerryDavis (GPL-3.0, `crates/victory-recomp`).
 
+The title patches `YASMANI_TITLE_SUBMIT_MERGE` and `YASMANI_LOD_SCALE` (`crates/yasmani-loader/src/submit_merge.rs`, `detail.rs`) come from ReVIctory by ReTerryDavis (GPL-3.0, `crates/victory-loader`).
+
+`YASMANI_TITLE_SPANS`, `YASMANI_COVERED_REFRESH` and `YASMANI_TEXTURE_BACKOFF` come from kilo-nvidia by Kiloutre (GPL-3.0; `VICTORY_TITLE_SPANS`, `VICTORY_COVERED_REFRESH`, `VICTORY_TEXTURE_BACKOFF`).
+
 The name Darner was suggested by [u/Virtual_Spare_3037](https://www.reddit.com/user/Virtual_Spare_3037/).
 
 - 0x4e454f

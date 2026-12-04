@@ -901,6 +901,33 @@ pub fn run(
             }
         }
     }
+    // The title's submission thread puts its cache-flush list in the call of
+    // the lists around it (YASMANI_TITLE_SUBMIT_MERGE=1, from ReVIctory; off
+    // by default), and the world LOD scale set and held
+    // (YASMANI_LOD_SCALE=0.3..1.0, from ReVIctory; unset: the title's own).
+    // Each place's bytes are checked first, and left alone if they differ.
+    #[cfg(windows)]
+    if execute {
+        let size = image.info().size_of_image as usize;
+        // SAFETY: the image stays mapped and nothing of it has run yet.
+        unsafe {
+            yasmani_loader::submit_merge::apply_asked(image.base(), size);
+            yasmani_loader::detail::apply_asked(image.base(), size);
+        }
+    }
+    // Switches of the graphics layer read later, at its first submissions:
+    // said here, at the start.
+    if execute {
+        for (name, what) in [
+            ("YASMANI_TITLE_SPANS", "a title write has only the refreshes it meets made again (from kilo-nvidia)"),
+            ("YASMANI_COVERED_REFRESH", "a list leaves out a refresh within one it noted already (from kilo-nvidia)"),
+            ("YASMANI_TEXTURE_BACKOFF", "a quiet guarded texture is hashed on one of two of its turns (from kilo-nvidia)"),
+        ] {
+            if std::env::var_os(name).is_some_and(|v| v == "1") {
+                println!("{name} is on: {what}");
+            }
+        }
+    }
     // Surgical recompilation (YASMANI_RECOMP=1|all or a list such as
     // sync,lookup,alloc,lod,ring,render, with YASMANI_RECOMP_<GROUP>=0|1 over
     // it; off by default): hot functions of the title replaced whole by Rust

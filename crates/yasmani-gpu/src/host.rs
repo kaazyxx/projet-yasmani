@@ -5389,6 +5389,8 @@ struct Deferred {
     /// last title copy (`YASMANI_REFRESH_WITHIN`, on unless `0`): skips
     /// sub-ranges already covered by earlier refreshes in the same run.
     refreshed_spans: std::collections::HashMap<usize, Vec<(usize, usize)>, std::hash::BuildHasherDefault<AddressHash>>,
+    /// What of them covers later ones, with `YASMANI_COVERED_REFRESH=1` ([`covered`]).
+    covered: covered::Noted,
     /// Refreshes merged as they are recorded ([`merge_refreshes`]): per host
     /// copy, the place in `copies` of its last refresh step.
     merge_last: ByCopy<usize>,
@@ -5496,6 +5498,7 @@ impl Deferred {
     fn title_written(&mut self) {
         self.refreshed.clear();
         self.refreshed_spans.clear();
+        self.covered.title_written();
         self.gpu_written.clear();
         self.filled.clear();
         self.constants.clear();
@@ -5523,6 +5526,7 @@ impl Deferred {
         self.refreshed.trim();
         self.forget_merges(0);
         self.refreshed_spans.trim();
+        self.covered.clear();
         self.gpu_written.trim();
         self.filled.trim();
         self.constants.trim();
@@ -8552,6 +8556,8 @@ mod smooth;
 mod flicker;
 mod recycle;
 mod reserve;
+mod title_spans;
+mod covered;
 
 /// A buffer of at least `size` bytes for one recording of a list: taken
 /// again from [`recycle`] (`YASMANI_BUFFER_POOL=1`) or made by `make`. Its
@@ -14439,6 +14445,9 @@ impl HostList {
                 return;
             }
         }
+        if deferred.covered.leaves_out(ptr, address, address.saturating_add(len), covered::on) {
+            return;
+        }
         if merge_refreshes() && !shadow.in_place() {
             let d = &mut *deferred;
             // Steps since the last look: past one that is neither a refresh nor a fill (it may
@@ -14486,6 +14495,7 @@ impl HostList {
             log.note(address as u64, len as u64);
         }
         let key = (std::sync::Arc::as_ptr(shadow) as usize, address, len);
+        deferred.covered.shaders_write(key.0);
         if deferred.gpu_written.insert(key) || !declare_once() {
             deferred.copies.push(Step::GpuWrite(shadow.clone(), address, len));
         }
@@ -14506,6 +14516,7 @@ impl HostList {
             log.note(address as u64, len as u64);
         }
         let key = (std::sync::Arc::as_ptr(shadow) as usize, address, len);
+        deferred.covered.shaders_write(key.0);
         if deferred.gpu_written.insert(key) || !declare_once() {
             deferred.copies.push(Step::GpuOwned(shadow.clone(), address, len));
         }
@@ -15678,6 +15689,8 @@ fn submit_split_line(frames: f64) {
         );
     }
     scoped_line(frames);
+    title_spans::line(frames);
+    covered::line(frames);
     watch_pipe::log_line(frames);
 }
 
@@ -15874,6 +15887,14 @@ struct Batch {
     /// target the same large heap buffer).
     last_ahead: (usize, usize, usize),
     last_index: (usize, usize),
+    /// `YASMANI_TITLE_SPANS` ([`title_spans`]), read once for the submission.
+    title_spans: bool,
+    /// With it, the title memory written by the submission's steps so far
+    /// ([`Batch::title_wrote_as`]); and per copy refreshed in front
+    /// (`ahead`), how many of those were looked through for it since
+    /// ([`Batch::add`]; none noted: 0).
+    written: Vec<(usize, usize)>,
+    ahead_seen: ByCopy<usize>,
 }
 
 thread_local! {
@@ -16244,7 +16265,9 @@ fn wide_textures() -> bool {
 impl Batch {
     /// This thread's last one, emptied ([`SPARE_BATCH`]), or a new one.
     fn reused() -> Batch {
-        SPARE_BATCH.take().unwrap_or_default()
+        let mut batch: Batch = SPARE_BATCH.take().unwrap_or_default();
+        batch.title_spans = title_spans::on();
+        batch
     }
 
     /// Emptied (the room kept) for the thread's next submission.
@@ -16278,6 +16301,9 @@ impl Batch {
         self.declared_at.clear();
         self.last_ahead = (0, 0, 0);
         self.last_index = (0, 0);
+        self.title_spans = false;
+        self.written.clear();
+        self.ahead_seen.clear();
         SPARE_BATCH.set(Some(self));
     }
 
@@ -16350,7 +16376,7 @@ impl Batch {
         if shadow.recomp_synced(address, len) {
             return;
         }
-        let end = address + len;
+        let (mut address, mut end) = (address, address + len);
         let key = std::sync::Arc::as_ptr(shadow) as usize;
         if self.last_ahead.0 == key && key != 0 {
             if self.last_ahead.1 <= address && end <= self.last_ahead.2 {
@@ -16359,7 +16385,20 @@ impl Batch {
         } else if let Some(&(from, to)) = self.ahead.get(&key) {
             self.last_ahead = (key, from, to);
             if from <= address && end <= to {
-                return;
+                if self.written.is_empty() {
+                    return;
+                }
+                // `YASMANI_TITLE_SPANS`: done in front; again what of it was
+                // written since. (Any later write resets `last_ahead`.)
+                let seen = self.ahead_seen.entry(key).or_insert(0);
+                let met = title_spans::hull(from, to, &self.written[(*seen).min(self.written.len())..]);
+                *seen = self.written.len();
+                let Some(met) = met else {
+                    title_spans::count(title_spans::LEFT_OUT, 1);
+                    return;
+                };
+                title_spans::count(title_spans::NARROWED, 1);
+                (address, end) = met;
             }
         }
         if self.last_index.0 == key && key != 0 {
@@ -16372,7 +16411,7 @@ impl Batch {
         if add_sift() && !self.index.contains_key(&key) && crate::watch::is_kept() {
             let started = std::time::Instant::now();
             self.ensure_ahead_snap();
-            let clean = shadow.nothing_new_with(&self.ahead_snap, address, len);
+            let clean = shadow.nothing_new_with(&self.ahead_snap, address, end - address);
             use crate::askline::{ADD_CHECKED, ADD_NS, ADD_SKIPPED, STATS};
             STATS[ADD_CHECKED].fetch_add(1, Ordering::Relaxed);
             STATS[ADD_NS].fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
@@ -16847,6 +16886,10 @@ impl Batch {
             self.title_written();
             return;
         }
+        if self.title_spans && self.front {
+            self.title_wrote_spans(dst, len);
+            return;
+        }
         let aliases = crate::watch::elsewhere_blocks(dst, len);
         self.flush_touching(dst, len, &aliases);
         let (ahead, textures) = (self.ahead.len(), self.textures.len());
@@ -16856,6 +16899,33 @@ impl Batch {
         SCOPED[4].fetch_add((ahead - self.ahead.len()) as u64, Ordering::Relaxed);
         SCOPED[5].fetch_add(self.textures.len() as u64, Ordering::Relaxed);
         SCOPED[6].fetch_add((textures - self.textures.len()) as u64, Ordering::Relaxed);
+    }
+
+    /// [`Batch::title_wrote_as`] with `YASMANI_TITLE_SPANS=1` in a submission
+    /// refreshed in front: as scoped, but the copies refreshed in front that
+    /// the write meets stay noted as such, and what it writes is noted for
+    /// [`Batch::add`] ([`title_spans`]). Where the other views of its pages
+    /// cannot be said, everything is done and forgotten, as
+    /// [`Batch::title_written`].
+    fn title_wrote_spans(&mut self, dst: usize, len: usize) {
+        if len == 0 {
+            return;
+        }
+        let Some(aliases) = crate::watch::shown_beside(dst, len) else {
+            self.title_written();
+            return;
+        };
+        self.flush_touching(dst, len, &aliases);
+        let end = dst.saturating_add(len);
+        let met = self.ahead.values().filter(|&&(from, to)| written_over(from, to, dst, end, &aliases)).count();
+        title_spans::note(&mut self.written, dst, len, &aliases);
+        // Written: those in front that it met are looked at again by `add`.
+        self.last_ahead = (0, 0, 0);
+        if !self.textures.is_empty() {
+            self.textures.retain(|_, &mut (from, to)| !written_over(from, to, dst, end, &aliases));
+        }
+        title_spans::count(title_spans::WRITES, 1);
+        title_spans::count(title_spans::KEPT, met as u64);
     }
 
     /// The pending refreshes and textures whose copy or memory lies (in
@@ -19043,6 +19113,15 @@ impl Meter {
                 );
             }
             crate::texture::fill_ahead_line(frames);
+            let [left, blind_reads, blind_bytes] =
+                [0, 1, 2].map(|i| crate::texture::BACKOFF[i].swap(0, Ordering::Relaxed) as f64 / frames);
+            if left > 0.0 || (blind_reads > 0.0 && crate::texture::texture_backoff()) {
+                tracing::info!(
+                    "guarded textures read with no write the guard saw (their turn, or hot), per frame: {blind_reads:.1} read,                      {:.1} MB; {left:.1} turns of quiet ones left out (YASMANI_TEXTURE_BACKOFF={})",
+                    blind_bytes / 1e6,
+                    u8::from(crate::texture::texture_backoff()),
+                );
+            }
             let [cpu_us, cpu_bytes, cpu_textures] =
                 [0, 1, 2].map(|i| crate::texture::DETILED[i].swap(0, Ordering::Relaxed) as f64 / frames);
             let [card_textures, card_dispatches, card_bytes, card_us, card_made, card_refused] =
@@ -22157,7 +22236,10 @@ mod refresh_tests {
     /// pending and forgetting all ([`Batch::title_written`], as before), and
     /// with [`Batch::title_wrote`]'s scoped flush and invalidation. Copies
     /// refreshed ahead (`Batch::ahead`) stand in for a submission's refreshes
-    /// in front of its steps. Both end with the same bytes in every copy.
+    /// in front of its steps. A third run has `YASMANI_TITLE_SPANS` on (a
+    /// submission refreshed in front: the copies ahead a write meets stay,
+    /// and only what it wrote of them is refreshed again, [`title_spans`]).
+    /// All end with the same bytes in every copy.
     #[test]
     fn scoped_title_writes_end_as_writes_that_flush_everything() {
         let _view = crate::watch::one_view_test();
@@ -22193,7 +22275,8 @@ mod refresh_tests {
                 })
                 .collect();
             let mut ends = Vec::new();
-            for scoped in [false, true] {
+            for mode in 0..3 {
+                let scoped = mode > 0;
                 set(region, &start);
                 let copies: Vec<(Arc<Shadow>, *mut u8)> = spans
                     .iter()
@@ -22211,6 +22294,10 @@ mod refresh_tests {
                 }
                 crate::watch::ask_once(&[(region, region + LEN)]);
                 let mut batch = Batch::default();
+                if mode == 2 {
+                    batch.title_spans = true;
+                    batch.front = true;
+                }
                 for (c, (shadow, _)) in copies.iter().enumerate() {
                     if ahead[c] {
                         let (at, n) = spans[c];
@@ -22233,7 +22320,72 @@ mod refresh_tests {
                 ends.push(copies.iter().zip(spans).map(|((_, data), (_, n))| get(*data as usize, n)).collect::<Vec<_>>());
             }
             assert!(ends[0] == ends[1], "round {round}: the copies differ");
+            // With YASMANI_TITLE_SPANS a copy met by a write takes all it
+            // wrote of the copy at its next refresh, also outside the range
+            // asked: it may hold newer bytes than the other runs where none
+            // were asked for since a write. Every byte last asked for after
+            // the last write over it (or never written) is the same.
+            let mut asked: Vec<Vec<bool>> = spans.iter().map(|&(_, n)| vec![true; n]).collect();
+            for step in &steps {
+                match step {
+                    S::Refresh(c, from, n) => asked[*c][*from..*from + *n].fill(true),
+                    S::Write(at, bytes) => {
+                        for (c, &(start, n)) in spans.iter().enumerate() {
+                            let (from, to) = ((*at).max(start), (*at + bytes.len()).min(start + n));
+                            if from < to {
+                                asked[c][from - start..to - start].fill(false);
+                            }
+                        }
+                    }
+                }
+            }
+            for (c, mask) in asked.iter().enumerate() {
+                for (i, &held) in mask.iter().enumerate() {
+                    assert!(
+                        !held || ends[0][c][i] == ends[2][c][i],
+                        "round {round}: copy {c} byte {i} differs with YASMANI_TITLE_SPANS"
+                    );
+                }
+            }
         }
+    }
+
+    /// `YASMANI_TITLE_SPANS`: a copy refreshed in front that a title write
+    /// meets stays noted, and the next refresh asked of it takes only what
+    /// was written of its range; one off what was written takes nothing.
+    #[test]
+    fn title_spans_refresh_again_only_what_a_write_met() {
+        let _view = crate::watch::one_view_test();
+        let _one = one_submission();
+        const LEN: usize = 4 * PAGE;
+        let region = title(2 * LEN, false);
+        let a = Shadow::unbacked(region as u64, memory(LEN), LEN as u64, false);
+        let b = Shadow::unbacked((region + LEN) as u64, memory(LEN), LEN as u64, false);
+        let (ka, kb) = (Arc::as_ptr(&a) as usize, Arc::as_ptr(&b) as usize);
+        let mut batch = Batch::default();
+        (batch.title_spans, batch.front) = (true, true);
+        batch.ahead.insert(ka, (region, region + LEN));
+        batch.ahead.insert(kb, (region + LEN, region + 2 * LEN));
+        batch.add(&a, region, 100);
+        assert!(batch.refreshes.is_empty(), "done in front");
+        let (dst, n) = (region + PAGE + 64, 256);
+        batch.title_wrote_as(true, dst, n);
+        assert!(batch.ahead.contains_key(&ka) && batch.ahead.contains_key(&kb), "both stay noted");
+        batch.add(&b, region + LEN, 100);
+        assert!(batch.refreshes.is_empty(), "the write missed b");
+        batch.add(&a, region, 100);
+        assert_eq!(batch.refreshes.len(), 1);
+        assert_eq!((batch.refreshes[0].1, batch.refreshes[0].2), (dst, dst + n), "the hull of what was written");
+        batch.add(&a, region + 2 * PAGE, 100);
+        assert_eq!((batch.refreshes.len(), batch.refreshes[0].1, batch.refreshes[0].2), (1, dst, dst + n), "nothing written since");
+        // Off: the copy met is forgotten, and refreshed again as asked.
+        let mut off = Batch::default();
+        off.front = true;
+        off.ahead.insert(ka, (region, region + LEN));
+        off.title_wrote_as(true, dst, n);
+        assert!(!off.ahead.contains_key(&ka));
+        off.add(&a, region, 100);
+        assert_eq!((off.refreshes[0].1, off.refreshes[0].2), (region, region + 100));
     }
 
     /// A place in `0..below` picked from `seed` alone (the same in both runs
