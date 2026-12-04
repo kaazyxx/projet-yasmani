@@ -31,9 +31,17 @@
 //!   `vic_IndirectDrawDispatch` (`+0x4e33e10`), `vic_IndirectDrawOffset`
 //!   (`+0x555e800`).
 //!
-//! Not here (phase B): ReVIctory's descriptor-table fillers (`tables`), its
-//! Heap 0/2 readback classification (`mem`), and the three render binders,
-//! which feed its GPU side's descriptor marks and buffer shadows.
+//! Phase B:
+//!
+//! - [`mem`] (2, `YASMANI_RECOMP_READBACK=1|2`): `vic_AllocResourceMemoryFromHeap0or2`
+//!   (`+0x2474690`) and `vic_FreeResourceMemoryFromHeap0or2` (`+0x1086b0`)
+//!   tell `yasmani-gpu`'s `recomp_mem` each Heap 0/2 allocation's
+//!   `cpu_access`, which lets copy-backs, refreshes and texture readbacks of
+//!   memory the title's CPU never reads go. Both or neither.
+//!
+//! Not here: ReVIctory's descriptor-table fillers (`tables`) and the three
+//! render binders, which feed its GPU side's descriptor marks (here the
+//! heap hooks, `yasmani_loader::heap_sites`, hook the same stores).
 //!
 //! Two of these functions read the title's thread-local block
 //! (`mov r64, gs:[0x58]`): the replacements read `TLS array[index]` with the
@@ -44,6 +52,7 @@
 pub mod alloc;
 pub mod lod;
 pub mod lookup;
+pub mod mem;
 pub mod render;
 pub mod ring;
 pub mod sync;
@@ -68,18 +77,20 @@ pub struct Config {
     pub lod: bool,
     pub ring: bool,
     pub render: bool,
+    /// The memory classification (`mem`): `0` off, `1` conservative, `2` aggressive.
+    pub readback: u8,
 }
 
 /// The groups, as named in `YASMANI_RECOMP` and `YASMANI_RECOMP_<GROUP>`.
 pub const GROUPS: [&str; 6] = ["sync", "lookup", "alloc", "lod", "ring", "render"];
 
 impl Config {
-    /// Every group on.
-    pub const ALL: Self = Self { sync: true, lookup: true, alloc: true, lod: true, ring: true, render: true };
+    /// Every group on (readback mode 1).
+    pub const ALL: Self = Self { sync: true, lookup: true, alloc: true, lod: true, ring: true, render: true, readback: 1 };
 
     /// Whether any group is on.
     pub fn any(self) -> bool {
-        self.sync || self.lookup || self.alloc || self.lod || self.ring || self.render
+        self.sync || self.lookup || self.alloc || self.lod || self.ring || self.render || self.readback > 0
     }
 
     fn group(&mut self, name: &str) -> Option<&mut bool> {
@@ -94,18 +105,20 @@ impl Config {
         })
     }
 
-    /// The groups from the master switch's value (`1`/`all`/`on`, `0`/`off`,
-    /// or a list such as `sync,lookup,alloc`; `2` reads as `all`, as in
-    /// ReVIctory, whose `2` only changes a group not ported here), then each
-    /// group's own switch (`1`/`0`) over it: `get(name)` reads a variable.
+    /// The groups from the master switch's value (`1`/`all`/`on`: all, with
+    /// readback mode 1; `2`: all, with readback mode 2; `0`/`off`; or a list
+    /// such as `sync,lookup,readback`), then each group's own switch (`1`/`0`;
+    /// `YASMANI_RECOMP_READBACK=0|1|2`) over it: `get(name)` reads a variable.
     pub fn parse(get: impl Fn(&str) -> Option<String>) -> Self {
         let mut cfg = Self::default();
         if let Some(spec) = get("YASMANI_RECOMP") {
             for part in spec.split([',', ';', ' ']).map(str::trim).filter(|s| !s.is_empty()) {
                 let part = part.to_ascii_lowercase();
                 match part.as_str() {
-                    "1" | "2" | "on" | "all" | "true" | "yes" => cfg = Self::ALL,
+                    "1" | "on" | "all" | "true" | "yes" => cfg = Self::ALL,
+                    "2" => cfg = Self { readback: 2, ..Self::ALL },
                     "0" | "off" | "false" | "no" | "none" => cfg = Self::default(),
+                    "readback" | "mem" => cfg.readback = cfg.readback.max(1),
                     name => {
                         if let Some(on) = cfg.group(name) {
                             *on = true;
@@ -122,12 +135,24 @@ impl Config {
                 *on = v;
             }
         }
+        if let Some(mode) = get("YASMANI_RECOMP_READBACK").as_deref().and_then(parse_readback) {
+            cfg.readback = mode;
+        }
         cfg
     }
 
     /// [`Config::parse`] over the process's environment.
     pub fn from_env() -> Self {
         Self::parse(|k| std::env::var(k).ok())
+    }
+}
+
+fn parse_readback(s: &str) -> Option<u8> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "0" | "off" | "false" | "no" => Some(0),
+        "1" | "on" | "true" | "yes" | "safe" => Some(1),
+        "2" | "all" | "aggressive" => Some(2),
+        _ => None,
     }
 }
 
@@ -148,12 +173,14 @@ pub struct Applied {
     pub lod: usize,
     pub ring: usize,
     pub render: usize,
+    /// The readback mode in force: `0` unless both `mem` functions were replaced.
+    pub readback_mode: u8,
 }
 
 impl Applied {
     /// Functions replaced in all.
     pub fn total(self) -> usize {
-        self.sync + self.lookup + self.alloc + self.lod + self.ring + self.render
+        self.sync + self.lookup + self.alloc + self.lod + self.ring + self.render + if self.readback_mode > 0 { 2 } else { 0 }
     }
 }
 
@@ -261,15 +288,18 @@ pub fn ring_stats() -> (u64, u64, u64) {
 }
 
 /// Applies the groups `YASMANI_RECOMP` asks for to the title image at
-/// `[base, base + size)`.
+/// `[base, base + size)`. `mem_cbs`: where the `mem` group tells of each
+/// allocation (`yasmani-gpu`'s `recomp_mem::on_alloc` / `on_free`); the
+/// caller sets that module's mode to [`Applied::readback_mode`].
 ///
 /// # Safety
 /// The image of `size` bytes at `base` stays mapped for the life of the
-/// process and no thread runs its code yet.
+/// process and no thread runs its code yet; `mem_cbs` are 0 or `'static`
+/// functions of the types [`mem::Callbacks`] names.
 #[cfg(windows)]
-pub unsafe fn apply_asked(base: usize, size: usize) -> Applied {
+pub unsafe fn apply_asked(base: usize, size: usize, mem_cbs: mem::Callbacks) -> Applied {
     // SAFETY: delegated to caller.
-    unsafe { apply_with_config(base, size, Config::from_env()) }
+    unsafe { apply_with_config(base, size, Config::from_env(), mem_cbs) }
 }
 
 /// Applies the groups `cfg` names.
@@ -277,7 +307,7 @@ pub unsafe fn apply_asked(base: usize, size: usize) -> Applied {
 /// # Safety
 /// As [`apply_asked`].
 #[cfg(windows)]
-pub unsafe fn apply_with_config(base: usize, size: usize, cfg: Config) -> Applied {
+pub unsafe fn apply_with_config(base: usize, size: usize, cfg: Config, mem_cbs: mem::Callbacks) -> Applied {
     if !cfg.any() {
         return Applied::default();
     }
@@ -319,6 +349,21 @@ pub unsafe fn apply_with_config(base: usize, size: usize, cfg: Config) -> Applie
         applied.render = unsafe { render::apply(base, size, &mut pool) };
         say("render", applied.render, 3, "slot-clear/indirect-draw functions");
     }
+    if cfg.readback > 0 {
+        let ok = unsafe { mem::install(base, size, mem_cbs, &mut pool) };
+        applied.readback_mode = if ok { cfg.readback } else { 0 };
+        if ok {
+            println!(
+                "surgical recomp [mem]: Heap 0/2 resource alloc + free replaced in Rust (readback mode {}: {})",
+                cfg.readback,
+                if cfg.readback >= 2 { "aggressive" } else { "conservative" }
+            );
+            tracing::info!(mode = cfg.readback, "surgical recomp [mem]: active");
+        } else {
+            println!("surgical recomp [mem]: the allocator's bytes differ, left as they are: readback classification off");
+            tracing::warn!("surgical recomp [mem]: prologue verification failed; readback classification off");
+        }
+    }
     applied
 }
 
@@ -338,7 +383,14 @@ mod tests {
         assert_eq!(parse(&[("YASMANI_RECOMP", "1")]), Config::ALL);
         assert_eq!(parse(&[("YASMANI_RECOMP", "all")]), Config::ALL);
         assert_eq!(parse(&[("YASMANI_RECOMP", "ON")]), Config::ALL);
-        assert_eq!(parse(&[("YASMANI_RECOMP", "2")]), Config::ALL);
+        assert_eq!(parse(&[("YASMANI_RECOMP", "2")]), Config { readback: 2, ..Config::ALL });
+        assert_eq!(Config::ALL.readback, 1);
+        assert_eq!(parse(&[("YASMANI_RECOMP", "readback")]), Config { readback: 1, ..none });
+        assert_eq!(parse(&[("YASMANI_RECOMP_READBACK", "2")]), Config { readback: 2, ..none });
+        assert!(parse(&[("YASMANI_RECOMP_READBACK", "1")]).any());
+        assert_eq!(parse(&[("YASMANI_RECOMP", "1"), ("YASMANI_RECOMP_READBACK", "0")]), Config { readback: 0, ..Config::ALL });
+        assert_eq!(parse(&[("YASMANI_RECOMP", "2"), ("YASMANI_RECOMP_READBACK", "aggressive")]).readback, 2);
+        assert_eq!(parse(&[("YASMANI_RECOMP", "1"), ("YASMANI_RECOMP_READBACK", "x")]).readback, 1);
         assert_eq!(parse(&[("YASMANI_RECOMP", "0")]), none);
         assert_eq!(parse(&[("YASMANI_RECOMP", "nonsense")]), none);
         assert_eq!(
@@ -386,6 +438,10 @@ mod tests {
         ("vic_ConstantRingAllocGraphics", ring::RING_ALLOC_GFX_RVA, 30, ring::ALLOC_GFX_PROLOGUE),
         ("vic_ConstantRingAllocCompute", ring::RING_ALLOC_CMP_RVA, 30, ring::ALLOC_CMP_PROLOGUE),
     ];
+    const MEM_TARGETS: [(&str, usize, usize, &[u8]); 2] = [
+        ("vic_AllocResourceMemoryFromHeap0or2", mem::ALLOC_HEAP0OR2_RVA, 61, mem::ALLOC_HEAP0OR2_PROLOGUE),
+        ("vic_FreeResourceMemoryFromHeap0or2", mem::FREE_HEAP0OR2_RVA, 61, mem::FREE_HEAP0OR2_PROLOGUE),
+    ];
     const RENDER_TARGETS: [(&str, usize, usize, &[u8]); 3] = [
         ("vic_ClearBoundDescriptorSlots", render::CLEAR_BOUND_SLOTS_RVA, 129, render::CLEAR_BOUND_SLOTS_PROLOGUE),
         ("vic_IndirectDrawDispatch", render::INDIRECT_DRAW_DISPATCH_RVA, 497, render::INDIRECT_DRAW_DISPATCH_PROLOGUE),
@@ -422,7 +478,7 @@ mod tests {
             }
         }
         assert!(ours.len() > 40, "the lists of our patches were not found");
-        for (name, rva, size, _) in TARGETS.iter().chain(&RENDER_TARGETS) {
+        for (name, rva, size, _) in TARGETS.iter().chain(&RENDER_TARGETS).chain(&MEM_TARGETS) {
             for (what, at, len) in &ours {
                 assert!(at + len <= *rva || *at >= rva + size, "{what} at {at:#x}+{len} lies in {name} ({rva:#x}+{size})");
             }
@@ -500,7 +556,7 @@ mod tests {
             }
             panic!("RVA {rva:#x} not found in any PE section");
         };
-        for (name, rva, _, expected) in TARGETS.iter().chain(&RENDER_TARGETS) {
+        for (name, rva, _, expected) in TARGETS.iter().chain(&RENDER_TARGETS).chain(&MEM_TARGETS) {
             assert!(rva_bytes(*rva, expected.len()) == *expected, "{name} prologue mismatch at {rva:#x}");
         }
     }

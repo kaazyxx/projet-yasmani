@@ -84,6 +84,9 @@ mod gpudetile;
 mod heap_marks;
 #[cfg(windows)]
 pub mod heap_hooks;
+/// What the title says of its GPU resource memory (`YASMANI_RECOMP_READBACK`, from ReVIctory).
+#[cfg(windows)]
+pub mod recomp_mem;
 #[cfg(windows)]
 mod host;
 #[cfg(windows)]

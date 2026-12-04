@@ -306,8 +306,19 @@ fn kinds() -> &'static [(u64, u32, u32)] {
 /// Whether title texture `resource` is of a kind copied back.
 pub(crate) fn wanted(resource: This) -> bool {
     let kinds = kinds();
-    !kinds.is_empty()
-        && crate::resource::texture_kind(resource).is_some_and(|k| kinds.contains(&k))
+    if kinds.is_empty() || !crate::resource::texture_kind(resource).is_some_and(|k| kinds.contains(&k)) {
+        return false;
+    }
+    // Not a texture whose memory the title allocated for no CPU read
+    // (`crate::recomp_mem`, `YASMANI_RECOMP_READBACK`). Memory no allocation
+    // told of keeps its readback.
+    if crate::recomp_mem::mode() != 0
+        && let Some((ptr, _)) = crate::resource::texture_memory(resource)
+        && crate::recomp_mem::skip_texture_readback(ptr as u64)
+    {
+        return false;
+    }
+    true
 }
 
 /// An outstanding write to a specific allocation. Mapping and resource

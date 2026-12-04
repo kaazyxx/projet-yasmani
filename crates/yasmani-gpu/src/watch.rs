@@ -2227,6 +2227,7 @@ pub(crate) fn wrote(at: usize, len: usize) {
     if len == 0 {
         return;
     }
+    crate::recomp_mem::invalidate_synced(at as u64, len as u64);
     if epochs_on() {
         record_write_epoch(at, len);
     }
@@ -5357,6 +5358,7 @@ pub fn title_memory_written(at: usize, len: usize, pages: bool) {
     if len == 0 {
         return;
     }
+    crate::recomp_mem::invalidate_synced(at as u64, len as u64);
     if epochs_on() {
         record_write_epoch(at, len);
     }
@@ -5746,6 +5748,7 @@ pub fn title_memory_reading_of_now(at: usize, len: usize) -> Option<Reading> {
 /// neither guarded nor writable) and a kernel read into it fail, so the
 /// write access is given back.
 pub fn title_memory_remapped(at: usize, len: usize) {
+    crate::recomp_mem::invalidate_synced(at as u64, len as u64);
     // The bytes at the address change: the card's are not the title's now.
     crate::gpu_owned::ensure_cpu_accessible(at, len);
     res_invalidate(at, len);
@@ -5773,6 +5776,7 @@ pub fn title_memory_notes_gathered<R>(f: impl FnOnce() -> R) -> R {
 /// before the unmapping would leave the address guarded, clean and known by
 /// its bits ([`PUBLISHED`]) with no view behind it.
 pub fn title_memory_unmapping(at: usize, len: usize) {
+    crate::recomp_mem::invalidate_synced(at as u64, len as u64);
     // The mapping goes: what the card held there is not to be written back,
     // and its protection is not ours to change again.
     crate::gpu_owned::drop_range(at, len);
@@ -5815,6 +5819,7 @@ pub fn title_memory_decommitted(at: usize, len: usize) {
     if len == 0 {
         return;
     }
+    crate::recomp_mem::invalidate_synced(at as u64, len as u64);
     let end = at.saturating_add(len);
     let (first, last) = (at / PAGE, end.div_ceil(PAGE));
     // A release of a big reservation: only the pages host copies cover.
@@ -5862,6 +5867,11 @@ pub(crate) static DECOMMITTED: [std::sync::atomic::AtomicU64; 2] = [const { std:
 /// was noted of its blocks (guarded, clean, absent) would be taken for true
 /// of the next memory at the address.
 pub fn title_memory_freed(at: usize, len: usize) {
+    // (A whole allocation when `len` is 0.)
+    if crate::recomp_mem::mode() != 0 {
+        let bytes = if len != 0 { len } else { allocation_end(at, at).saturating_sub(at).max(1) };
+        crate::recomp_mem::invalidate_synced(at as u64, bytes as u64);
+    }
     if crate::gpu_owned::has_any() {
         let freed = if len != 0 { len } else { allocation_end(at, at).saturating_sub(at) };
         crate::gpu_owned::drop_range(at, freed);

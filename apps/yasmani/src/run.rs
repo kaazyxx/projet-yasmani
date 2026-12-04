@@ -907,11 +907,21 @@ pub fn run(
     // (`yasmani-recomp`, from ReVIctory). After our other patches, none of
     // which lies in those functions; each function's bytes are checked first
     // and one that differs is left as it is.
+    // With YASMANI_RECOMP_READBACK=1|2 (or YASMANI_RECOMP=1|2) the title's
+    // Heap 0/2 allocator tells `yasmani-gpu` what its CPU does with each
+    // allocation (`recomp_mem`): copy-backs, refreshes and texture readbacks
+    // of memory it never reads go.
     #[cfg(windows)]
     if execute {
         let size = image.info().size_of_image as usize;
-        // SAFETY: the image stays mapped and nothing of it has run yet.
-        unsafe { yasmani_recomp::apply_asked(image.base(), size) };
+        let mem_cbs = yasmani_recomp::mem::Callbacks {
+            on_alloc: yasmani_hle::recomp_mem::on_alloc as *const () as usize,
+            on_free: yasmani_hle::recomp_mem::on_free as *const () as usize,
+        };
+        // SAFETY: the image stays mapped, nothing of it has run yet, and the
+        // callbacks are `'static` functions of the types `mem` calls.
+        let applied = unsafe { yasmani_recomp::apply_asked(image.base(), size, mem_cbs) };
+        yasmani_hle::recomp_mem::set_mode(applied.readback_mode);
     }
     if !execute {
         println!("not executing (pass --execute to start the title)");

@@ -290,6 +290,11 @@ pub(crate) fn declare(runs: &[&HostList]) -> Ranges {
         ranges
             .into_iter()
             .filter_map(|(id, at, len)| Some((state.shown.get(&id)?.copy.upgrade()?, at as usize, len as usize)))
+            // Of memory the title's CPU never reads nothing comes back (`crate::recomp_mem`).
+            .filter(|(copy, _, _)| {
+                let (start, len) = copy.span();
+                !crate::recomp_mem::skip_picked(start, len, !copy.is_window())
+            })
             .collect()
     };
     Ranges { written: of(written, 0), looked: of(looked, 1) }

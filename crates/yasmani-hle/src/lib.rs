@@ -77,6 +77,8 @@ pub use yasmani_gpu::replay;
 pub use yasmani_gpu::pipeline::known as known_pipelines;
 #[cfg(windows)]
 pub use yasmani_gpu::heap_hooks;
+#[cfg(windows)]
+pub use yasmani_gpu::recomp_mem;
 
 use yasmani_loader::{ImportResolver, Provenance, Resolution};
 use yasmani_pe::ImportSymbol;

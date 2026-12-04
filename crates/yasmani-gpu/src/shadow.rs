@@ -8061,6 +8061,55 @@ impl Shadow {
         watched != NOT_WATCHED && (watched != GUARDED || !crate::watch::light())
     }
 
+    /// Whether a submission asks the write watch about `[from, to)` of the
+    /// copy ahead ([`Shadow::asked_ahead`]): not of memory only the GPU uses
+    /// that this copy took whole already ([`Shadow::recomp_synced`]).
+    pub(crate) fn asks(&self, from: usize, to: usize) -> bool {
+        self.asked_ahead() && (from >= to || !self.recomp_synced(from, to - from))
+    }
+
+    /// Whether `[address, address + len)` of title memory need not be brought
+    /// up again, nor asked about: it lies in memory only the GPU uses that
+    /// this copy took whole since the title allocated it
+    /// (`crate::recomp_mem`, `YASMANI_RECOMP_READBACK`; off: never).
+    #[inline]
+    pub(crate) fn recomp_synced(&self, address: usize, len: usize) -> bool {
+        crate::recomp_mem::mode() != 0
+            && self.place.is_none()
+            // (`crate::gpu_owned` brings blocks back in its own way.)
+            && !crate::gpu_owned::has_any()
+            && crate::recomp_mem::refresh_skippable(self.id, address as u64, len as u64, !self.window, self.start, self.len)
+    }
+
+    /// Shaders' writes of `[address, address + len)` come back to title memory
+    /// after the list ran ([`HostList::defer_gpu_write`]), but for the parts
+    /// the title's CPU never reads (`crate::recomp_mem`): those stay on the
+    /// card, as with [`wc_no_back`].
+    fn defer_back(self: &Arc<Self>, list: &HostList, address: u64, len: u64) {
+        if len == 0 {
+            return;
+        }
+        match crate::recomp_mem::filter_gpu_write(address, len, !self.window, self.start, self.len) {
+            crate::recomp_mem::WriteFilter::KeepWhole => list.defer_gpu_write(self, address as usize, len as usize),
+            crate::recomp_mem::WriteFilter::SkipAll => {
+                list.note_batch_write(address, len);
+                self.leaves(address, len);
+            }
+            crate::recomp_mem::WriteFilter::KeepSubranges(keep) => {
+                list.note_batch_write(address, len);
+                self.leaves(address, len);
+                for (a, b) in keep {
+                    list.defer_gpu_write(self, a as usize, (b - a) as usize);
+                }
+            }
+        }
+    }
+
+    /// Whether it is a window over title memory, not the copy of one buffer.
+    pub(crate) fn is_window(&self) -> bool {
+        self.window
+    }
+
     /// The copy's own number (see the field).
     pub(crate) fn id(&self) -> u64 {
         self.id
@@ -8558,7 +8607,7 @@ impl Shadow {
         if unified_stats() {
             unified_pieces(address, len, false, false, None);
         }
-        list.defer_gpu_write(self, address as usize, len as usize);
+        self.defer_back(list, address, len);
     }
 
     /// Shaders of `list` may write `[address, address + len)` through an
@@ -8648,7 +8697,7 @@ impl Shadow {
                 for (a, b) in ranges {
                     #[cfg(feature = "diagnostics")]
                     crate::host::wide_write(a, b - a, pipeline);
-                    list.defer_gpu_write(self, a as usize, (b - a) as usize);
+                    self.defer_back(list, a, b - a);
                 }
             }
             return;
@@ -8656,7 +8705,7 @@ impl Shadow {
         self.mark_written();
         #[cfg(feature = "diagnostics")]
         crate::host::wide_write(address, len, pipeline);
-        list.defer_gpu_write(self, address as usize, len as usize);
+        self.defer_back(list, address, len);
     }
 
     /// Whether all of the copy's title memory was asked for write-combined
@@ -9489,6 +9538,10 @@ impl Shadow {
         if from >= to {
             return 0;
         }
+        // Memory only the GPU uses, taken whole already (`crate::recomp_mem`).
+        if self.recomp_synced(from, to - from) {
+            return 0;
+        }
         if crate::gpu_owned::has_any() {
             // Other copies' blocks under this range come back; this copy's
             // own blocks are the ones its shaders wrote, and are not copied
@@ -9535,7 +9588,13 @@ impl Shadow {
                 };
             }
         }
-        self.update_free(from, to)
+        let copied = self.update_free(from, to);
+        // All of `[from, to)` is the title's now: what only the GPU uses in it
+        // need not be brought up again by this copy (`crate::recomp_mem`).
+        if crate::recomp_mem::mode() != 0 {
+            crate::recomp_mem::mark_synced(self.id, from as u64, to as u64, !self.window, self.start, self.len);
+        }
+        copied
     }
 
     /// Whether [`Shadow::update`] of `[address, address + len)` would copy
@@ -9549,6 +9608,9 @@ impl Shadow {
         let (start, end) = (self.start as usize, (self.start + self.len) as usize);
         let (from, to) = (address.max(start), (address + len).min(end));
         if from >= to {
+            return true;
+        }
+        if self.recomp_synced(from, to - from) {
             return true;
         }
         if crate::gpu_owned::has_any() {
@@ -9599,6 +9661,9 @@ impl Shadow {
         if from >= to {
             return Err(true);
         }
+        if self.recomp_synced(from, to - from) {
+            return Err(true);
+        }
         if !matches!(self.watched.load(Ordering::Relaxed), 1 | GUARDED) {
             return Err(false);
         }
@@ -9626,6 +9691,9 @@ impl Shadow {
         let (start, end) = (self.start as usize, (self.start + self.len) as usize);
         let (from, to) = (address.max(start), (address + len).min(end));
         if from >= to {
+            return true;
+        }
+        if self.recomp_synced(from, to - from) {
             return true;
         }
         if crate::gpu_owned::has_any() {

@@ -11598,7 +11598,7 @@ impl Host {
             batch.copy_spans(runs);
             let Batch { spans, ranges, .. } = &mut batch;
             ranges.clear();
-            ranges.extend(spans.iter().filter(|s| s.0.asked_ahead()).map(|s| (s.1, s.2)));
+            ranges.extend(spans.iter().filter(|s| s.0.asks(s.1, s.2)).map(|s| (s.1, s.2)));
             let first_ranges = ranges.clone();
             SPLIT[8].fetch_add(ahead.so_far(), Ordering::Relaxed);
             let ticket = watch_pipe::begin_ask_once(first_ranges);
@@ -11614,7 +11614,7 @@ impl Host {
             batch.copy_spans(runs);
             let Batch { spans, ranges, .. } = &mut batch;
             ranges.clear();
-            ranges.extend(spans.iter().filter(|s| s.0.asked_ahead()).map(|s| (s.1, s.2)));
+            ranges.extend(spans.iter().filter(|s| s.0.asks(s.1, s.2)).map(|s| (s.1, s.2)));
             let first_ranges = ranges.clone();
             SPLIT[8].fetch_add(ahead.so_far(), Ordering::Relaxed);
             let first = crate::watch::ask_first(first_ranges);
@@ -11792,7 +11792,7 @@ impl Host {
                 batch.copy_spans(runs);
                 let Batch { spans, ranges, .. } = &mut batch;
                 ranges.clear();
-                ranges.extend(spans.iter().filter(|s| s.0.asked_ahead()).map(|s| (s.1, s.2)));
+                ranges.extend(spans.iter().filter(|s| s.0.asks(s.1, s.2)).map(|s| (s.1, s.2)));
             }
             SPLIT[8].fetch_add(split.so_far(), Ordering::Relaxed);
             next("submit: asking the write watch");
@@ -15379,7 +15379,7 @@ pub(crate) fn refresh_spans(list: &HostList, out: &mut Vec<(usize, usize)>) -> b
         let Step::Refresh(shadow, address, len) = step else {
             continue;
         };
-        if !shadow.asked_ahead() {
+        if !shadow.asks(*address, *address + *len) {
             continue;
         }
         let (from, to) = (*address, *address + *len);
@@ -16345,6 +16345,11 @@ impl Batch {
     }
 
     fn add(&mut self, shadow: &std::sync::Arc<crate::shadow::Shadow>, address: usize, len: usize) {
+        // Memory only the GPU uses that this copy took whole already
+        // (`crate::recomp_mem`, `YASMANI_RECOMP_READBACK`): nothing to bring up.
+        if shadow.recomp_synced(address, len) {
+            return;
+        }
         let end = address + len;
         let key = std::sync::Arc::as_ptr(shadow) as usize;
         if self.last_ahead.0 == key && key != 0 {
@@ -16628,7 +16633,7 @@ impl Batch {
             let ranges: Vec<(usize, usize)> = self
                 .front_dirty
                 .iter()
-                .filter(|&&(idx, _, _)| self.spans[idx].0.asked_ahead())
+                .filter(|&&(idx, from, to)| self.spans[idx].0.asks(from, to))
                 .map(|&(_, from, to)| (from, to))
                 .collect();
             FRONT[3].fetch_add(ranges.len() as u64, Ordering::Relaxed);
@@ -16962,7 +16967,7 @@ impl Batch {
             let ranges: Vec<(usize, usize)> = self
                 .refreshes
                 .iter()
-                .filter(|r| r.0.asked_ahead())
+                .filter(|r| r.0.asks(r.1, r.2))
                 .map(|r| (r.1, r.2))
                 .collect();
             if many {
@@ -19010,6 +19015,7 @@ impl Meter {
         fresh_open_line(frames);
         crate::mesh_rest::line(frames);
         crate::heap_marks::line(frames);
+        crate::recomp_mem::line(frames);
         #[cfg(feature = "diagnostics")]
         split_line(frames);
         {
