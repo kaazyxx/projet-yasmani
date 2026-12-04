@@ -12,6 +12,8 @@ The title patches `YASMANI_TITLE_SUBMIT_MERGE` and `YASMANI_LOD_SCALE` (`crates/
 
 `YASMANI_TITLE_SPANS`, `YASMANI_COVERED_REFRESH` and `YASMANI_TEXTURE_BACKOFF` come from kilo-nvidia by Kiloutre (GPL-3.0; `VICTORY_TITLE_SPANS`, `VICTORY_COVERED_REFRESH`, `VICTORY_TEXTURE_BACKOFF`).
 
+The indirect-argument clamps left out where the title's own barriers name the records (`YASMANI_CLAMP_GONE`, `_CARRY`, `_RANGE`) come from Butuca's Build by lennix1337 (GPL-3.0, `VICTORY_CLAMP_GONE`, `_CARRY`, `_RANGE`, `crates/victory-gpu/src/indirect/straight.rs`).
+
 The name Darner was suggested by [u/Virtual_Spare_3037](https://www.reddit.com/user/Virtual_Spare_3037/).
 
 - 0x4e454f

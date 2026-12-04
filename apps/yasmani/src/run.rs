@@ -950,6 +950,11 @@ pub fn run(
         let applied = unsafe { yasmani_recomp::apply_asked(image.base(), size, mem_cbs) };
         yasmani_hle::recomp_mem::set_mode(applied.readback_mode);
     }
+    // Indirect arguments read where the title's barriers name them (YASMANI_CLAMP_GONE,
+    // _CARRY, _RANGE; off by default; from lennix1337/butucas-build).
+    if let Some(line) = yasmani_hle::clamp_gone_line() {
+        println!("indirect       {line}");
+    }
     if !execute {
         println!("not executing (pass --execute to start the title)");
         return Ok(());

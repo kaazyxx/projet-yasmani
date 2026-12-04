@@ -749,6 +749,8 @@ const CLEAR_DSV: u64 = after(15);
 const COPY_TEXTURE: u64 = after(16);
 /// Work of ours (`super::external`), boxed.
 const EXTERNAL: u64 = after(17);
+/// `YASMANI_CLAMP_GONE`'s buffer barriers of a title barrier call (`super::name_for_indirect`).
+const INDIRECT_NAMES: u64 = after(18);
 
 /// Writes down work of ours at this place of a title list's stream
 /// ([`super::external`]); gives it back if the list is not written down.
@@ -852,6 +854,18 @@ extern "system" fn barrier(this: This, count: u32, barriers: *const Barrier) -> 
     0
 }
 extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
+    // `YASMANI_CLAMP_GONE`: the title's buffer barriers, read now, named after the call's own wait.
+    let (names, global) = super::indirect_names(count, groups);
+    put_barrier_groups(this, count, groups);
+    if !names.is_empty() || global {
+        front(this).put_with(
+            INDIRECT_NAMES,
+            &[names.len() as u64 | u64::from(global) << 32],
+            &[bytes_of(names.as_ptr(), names.len())],
+        );
+    }
+}
+fn put_barrier_groups(this: This, count: u32, groups: *const u8) {
     if count > 0 && crate::host::place::narrow_groups() {
         match super::pack_barrier_groups(count, groups) {
             super::PackedGroups::Skip => {
@@ -1032,7 +1046,7 @@ fn binds_only(op: u64) -> bool {
 
 /// The calls that may record a full wait, and nothing else on the card.
 fn waits(op: u64) -> bool {
-    op == BARRIER || op == BARRIER_GROUPS || op == Plain::SYNC as u64
+    op == BARRIER || op == BARRIER_GROUPS || op == INDIRECT_NAMES || op == Plain::SYNC as u64
 }
 
 /// Ends [`super::QUIET`] when a stream is done, also if it unwinds.
@@ -1111,6 +1125,13 @@ fn translate(list: This, stream: &[u64], left: impl Fn() -> bool) -> (u64, bool)
                 } else {
                     super::barrier_groups(list, n as u32, std::ptr::null());
                 }
+            }
+            INDIRECT_NAMES => {
+                let names = (w[0] & 0xFFFF_FFFF) as usize;
+                let global = w[0] >> 32 & 1 != 0;
+                // SAFETY: `names` records written down by `barrier_groups` right after the word.
+                let names = if names == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(at_or::<super::IndirectName>(w, 1), names) } };
+                super::name_for_indirect(list, names, global);
             }
             VIEWPORTS => state::viewports(list, n as u32, at(w, 1, n)),
             SCISSORS => state::scissors(list, n as u32, at(w, 1, n)),

@@ -223,6 +223,19 @@ pub fn heap_twin_layout(total: usize, prefix: usize, kind: u32) {
     heap_twin::set_layout(heap_twin::Layout { total, prefix, kind });
 }
 
+/// The line the start prints for the indirect-argument switches
+/// (`YASMANI_CLAMP_GONE`, `_CARRY`, `_RANGE`), if any is set.
+#[cfg(windows)]
+pub fn clamp_gone_line() -> Option<String> {
+    indirect::straight::start_line()
+}
+
+/// As above, off Windows: none.
+#[cfg(not(windows))]
+pub fn clamp_gone_line() -> Option<String> {
+    None
+}
+
 /// With `YASMANI_HEAP_TWIN=1` and the build's heap known: the allocation type
 /// and size of the reservation `xmem` makes private memory (`None`: the
 /// heap is reserved as always).
