@@ -58,6 +58,8 @@ pub use yasmani_gpu::dxr;
 #[cfg(windows)]
 pub use yasmani_gpu::streamline;
 pub use yasmani_gpu::save_share;
+/// The start's line for `YASMANI_CLAMP_GONE` (indirect arguments read where the title names them).
+pub use yasmani_gpu::clamp_gone_line;
 /// Lines the start adds to the notice at the top of the picture.
 #[cfg(windows)]
 pub use yasmani_gpu::start_notice;

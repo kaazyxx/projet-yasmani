@@ -708,6 +708,16 @@ pub(crate) struct State {
     /// Nothing that writes through shaders, copies or clears was recorded
     /// in this host list since its last full wait ([`quiet_waits`]).
     quiet: bool,
+    /// `YASMANI_CLAMP_GONE` (`crate::indirect::straight`): the host copies (ids) a
+    /// barrier of the title's in this host list made visible to indirect reads.
+    named: std::collections::HashSet<u64>,
+    /// Of those, the ones whose note a copy into them or a later barrier ended.
+    cleared: std::collections::HashSet<u64>,
+    /// `YASMANI_CLAMP_RANGE`: title address ranges made visible likewise, where
+    /// no single host copy could be told.
+    named_ranges: Vec<(u64, u64)>,
+    /// A global group of the title's in this list named indirect reads (counted only).
+    global_named: bool,
     /// The user data bound last, of the last stage that has some (for the
     /// report of a removed device, `crate::host::indirects`).
     #[cfg(feature = "diagnostics")]
@@ -7336,6 +7346,136 @@ impl State {
         self.batch = None;
     }
 
+    /// The key of [`HostList::first_use`] after which the notes of
+    /// `YASMANI_CLAMP_GONE` start again (another host list, or this one reset).
+    const NAMED_USE: usize = usize::MAX - 0x7b;
+
+    fn named_fresh(&mut self, list: &HostList) {
+        if list.first_use(Self::NAMED_USE) {
+            self.named.clear();
+            self.cleared.clear();
+            self.named_ranges.clear();
+            self.global_named = false;
+        }
+    }
+
+    /// Title memory `[address, address + len)` was copied into (`YASMANI_CLAMP_GONE`):
+    /// a copy noted as made visible to indirect reads that it lies in is
+    /// forgotten (all of them if no copy is told), and so is a noted range.
+    pub(crate) fn copied_into(&mut self, address: u64, len: u64) {
+        let end = address.saturating_add(len.max(1));
+        self.named_ranges.retain(|&(from, to)| to <= address || end <= from);
+        if self.named.is_empty() {
+            return;
+        }
+        match crate::shadow::find_any(address, len.max(1)) {
+            Some(copy) => {
+                if self.named.remove(&copy.id()) {
+                    self.cleared.insert(copy.id());
+                }
+            }
+            None => self.cleared.extend(self.named.drain()),
+        }
+    }
+
+    /// A barrier of the title's on the host copy `id` was recorded: it is now
+    /// (`indirect`) or no longer visible to indirect reads (`YASMANI_CLAMP_GONE`).
+    pub(crate) fn name_indirect(&mut self, list: &HostList, id: u64, indirect: bool) {
+        self.named_fresh(list);
+        if indirect {
+            self.named.insert(id);
+            self.cleared.remove(&id);
+            crate::indirect::straight::ever_named(id, true);
+        } else if self.named.remove(&id) {
+            self.cleared.insert(id);
+        }
+    }
+
+    /// A barrier of the title's on title memory `[from, to)`, which no single
+    /// host copy covers, was recorded with a global barrier for the front end:
+    /// the records in it are now (`indirect`) or no longer visible to indirect
+    /// reads (`YASMANI_CLAMP_RANGE`).
+    pub(crate) fn name_range(&mut self, list: &HostList, from: u64, to: u64, indirect: bool) {
+        self.named_fresh(list);
+        if indirect {
+            if !self.named_ranges.iter().any(|&(f, t)| f <= from && to <= t) {
+                self.named_ranges.push((from, to));
+            }
+            crate::indirect::straight::ever_range(from, to, true);
+        } else {
+            self.named_ranges.retain(|&(f, t)| t <= from || to <= f);
+        }
+    }
+
+    /// A global group of the title's names indirect reads in this list (counted only).
+    pub(crate) fn name_global(&mut self, list: &HostList) {
+        self.named_fresh(list);
+        self.global_named = true;
+    }
+
+    /// Whether anything is noted in this list that a barrier naming no
+    /// indirect read could end.
+    pub(crate) fn names_any(&mut self, list: &HostList) -> bool {
+        self.named_fresh(list);
+        !self.named.is_empty() || !self.named_ranges.is_empty()
+    }
+
+    /// Whether the host copy `id` was made visible to indirect reads by a
+    /// barrier of the title's earlier in this list, or the `len` bytes at
+    /// title address `at` lie in a range one made visible; with
+    /// `YASMANI_CLAMP_CARRY`, in another list or frame. If not, why
+    /// (`crate::indirect::straight::NEVER` and the others).
+    fn indirect_named(&mut self, list: &HostList, id: u64, at: u64, len: u64) -> Option<usize> {
+        use crate::indirect::straight::{self as straight, CLEARED, NEVER, OTHER_LIST};
+        self.named_fresh(list);
+        let to = at.saturating_add(len.max(1));
+        if self.named.contains(&id) {
+            None
+        } else if straight::range_on() && self.named_ranges.iter().any(|&(f, t)| f <= at && to <= t) {
+            straight::ranged();
+            None
+        } else if self.cleared.contains(&id) {
+            Some(CLEARED)
+        } else if straight::carry() && (straight::ever_named(id, false) || (straight::range_on() && straight::ever_range(at, to, false))) {
+            // Every list runs on the one direct queue here: a write in an
+            // earlier submission was finished and flushed at its end.
+            straight::carried();
+            None
+        } else {
+            if self.global_named {
+                straight::after_global();
+            }
+            if straight::ever_named(id, false) { Some(OTHER_LIST) } else { Some(NEVER) }
+        }
+    }
+
+    /// `YASMANI_CLAMP_GONE`: where the record of `kind` at title address
+    /// `arguments` (`len` bytes) of the copy `args` is read with no clamp: the
+    /// host copy itself, the offset, the stride. `None`: clamped as before.
+    fn straight_record(
+        &mut self,
+        list: &HostList,
+        args: &std::sync::Arc<crate::shadow::Shadow>,
+        (kind, stride, max): (u32, u32, u32),
+        (arguments, len): (u64, u64),
+        counted: bool,
+    ) -> Option<(ID3D12Resource, u64, u32, bool)> {
+        if !crate::indirect::straight::gone() {
+            return None;
+        }
+        let at = args.offset(arguments);
+        let unnamed = self.indirect_named(list, args.id(), arguments, len);
+        if !crate::indirect::straight::take((kind, stride, max), at, counted, args.carded() && !args.in_place(), unnamed) {
+            return None;
+        }
+        args.refresh(list, arguments, len);
+        list.keep(&args.buffer);
+        // What a batch or a window holds was clamped before this call: left behind.
+        self.batch = None;
+        self.window = None;
+        Some((args.buffer.clone(), at, stride, false))
+    }
+
     /// The title waits for earlier work (a barrier or a pipeline sync).
     pub(crate) fn synced(&mut self) {
         self.targets_synced = false;
@@ -7513,8 +7653,13 @@ impl State {
             why("mesh draws are switched off (YASMANI_MESH_TEST=skip)");
             return false;
         }
+        // `YASMANI_CLAMP_GONE`: a record the title's own barrier made visible
+        // to indirect reads is read where it lies (`crate::indirect::straight`).
+        let straight = self.straight_record(list, &args, (kind, stride, max), (arguments, len), count.is_some());
         // One record without a count: clamped in a batch (`batches`).
-        let batch = if batches() > 0 && max == 1 && count.is_none() {
+        let batch = if straight.is_some() {
+            straight
+        } else if batches() > 0 && max == 1 && count.is_none() {
             args.refresh(list, arguments, len);
             self.batched(list, &args, (arguments, len), kind)
         } else {

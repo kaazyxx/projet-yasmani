@@ -1452,6 +1452,10 @@ fn buffer_copy(this: This, list: &crate::host::HostList, to: *mut u8, from: *con
     }
     let placed = list.place_copy(to as usize, from as usize, len);
     let late = !placed && crate::host::place::late_size_copy(to as usize, from as usize, len);
+    // `YASMANI_CLAMP_GONE`: a copy into arguments ends their note (`crate::draw::State::copied_into`).
+    if crate::indirect::straight::gone() {
+        with_state(this, |_, state| state.copied_into(to as u64, len as u64));
+    }
     if placed {
         with_state(this, |_, state| state.copied());
     } else if late {
@@ -2700,6 +2704,10 @@ extern "system" fn copy_memory(this: This, dst: u64, src: u64, len: u64, _flags:
         && src != 0
     {
         let len = len as usize;
+        // `YASMANI_CLAMP_GONE`: a copy into arguments ends their note (`crate::draw::State::copied_into`).
+        if crate::indirect::straight::gone() {
+            with_state(this, |_, state| state.copied_into(dst, len as u64));
+        }
         if list.place_copy(dst as usize, src as usize, len) {
             with_state(this, |_, state| state.copied());
             return;
@@ -4248,12 +4256,264 @@ pub(crate) fn replay_narrow_barrier_groups(this: This, count: usize, items: *con
     crate::host::place::NARROW_STATS[2].fetch_add(1, Relaxed);
 }
 
+/// A buffer barrier of the title's kept for `YASMANI_CLAMP_GONE`
+/// (`crate::indirect::straight`): its title buffer, and whether it makes the
+/// buffer visible to indirect argument reads (1) or names another access (0).
+#[cfg(windows)]
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct IndirectName {
+    resource: This,
+    indirect: u32,
+    _pad: u32,
+}
+
+/// The most buffer barriers of one call [`indirect_names`] keeps.
+#[cfg(windows)]
+const MOST_NAMES: usize = 256;
+
+/// `YASMANI_CLAMP_GONE`: the buffer barriers of the title's call `(count,
+/// groups)` (read now: they are the title's to change afterwards), each with
+/// whether it names indirect reads, and whether a global group names them.
+/// Empty with the switch off, or a call that names none and holds no buffer
+/// barrier.
+#[cfg(windows)]
+pub(crate) fn indirect_names(count: u32, groups: *const u8) -> (Vec<IndirectName>, bool) {
+    if !crate::indirect::straight::gone() {
+        return (Vec::new(), false);
+    }
+    scan_indirect_names(count, groups)
+}
+
+/// [`indirect_names`] whatever the switch says.
+#[cfg(windows)]
+fn scan_indirect_names(count: u32, groups: *const u8) -> (Vec<IndirectName>, bool) {
+    let mut names = Vec::new();
+    let mut global = false;
+    if groups.is_null() || count == 0 || count > 256 {
+        return (names, global);
+    }
+    let group_ptr = groups.cast::<TitleBarrierGroup>();
+    for g in 0..count as usize {
+        // SAFETY: the title passed `count` barrier groups (`count <= 256`, non-null).
+        let group = unsafe { group_ptr.add(g).read_unaligned() };
+        if group.num == 0 || group.ptr.is_null() || group.num > 4096 {
+            continue;
+        }
+        match group.kind {
+            0 => {
+                let p = group.ptr.cast::<TitleGlobalBarrier>();
+                global |= (0..group.num as usize).any(|i| {
+                    // SAFETY: the title passed `group.num` global barriers.
+                    let b = unsafe { p.add(i).read_unaligned() };
+                    b.access_after & crate::indirect::straight::INDIRECT_ARGUMENT != 0 && b.sync_after != 0
+                });
+            }
+            2 => {
+                let p = group.ptr.cast::<TitleBufferBarrier>();
+                for i in 0..group.num as usize {
+                    // SAFETY: the title passed `group.num` buffer barriers.
+                    let b = unsafe { p.add(i).read_unaligned() };
+                    if b.resource.is_null() || names.len() >= MOST_NAMES {
+                        continue;
+                    }
+                    let indirect = b.access_after & crate::indirect::straight::INDIRECT_ARGUMENT != 0
+                        && b.access_after != 0x8000_0000
+                        && b.sync_after != 0;
+                    names.push(IndirectName { resource: b.resource, indirect: u32::from(indirect), _pad: 0 });
+                }
+            }
+            _ => {}
+        }
+    }
+    (names, global)
+}
+
+/// Where the host copies of title buffer `resource` stand for a barrier that
+/// names it: the one copy that lies over all of its bytes and no other
+/// (`Ok(Some)`), none at all (`Ok(None)`: nothing on the card wrote it), or
+/// not one copy to tell (`Err`, with the buffer's range if its bytes are
+/// known: another copy overlaps it, it does not cover it, it is placed in a
+/// heap that may alias).
+#[cfg(windows)]
+fn indirect_cover(resource: This) -> Result<Option<std::sync::Arc<crate::shadow::Shadow>>, Option<(u64, u64)>> {
+    let Some((data, size)) = crate::resource::buffer_bytes(resource) else {
+        return Err(None);
+    };
+    let (from, to) = (data as u64, (data as u64).saturating_add(size));
+    let mut found: Option<std::sync::Arc<crate::shadow::Shadow>> = None;
+    let mut more = false;
+    crate::shadow::for_each_overlapping(from, size, |shadow| {
+        if found.is_none() {
+            found = Some(shadow.clone());
+        } else if !found.as_ref().is_some_and(|f| std::sync::Arc::ptr_eq(f, shadow)) {
+            more = true;
+        }
+    });
+    match found {
+        None if !more => Ok(None),
+        Some(copy)
+            if !more
+                && !copy.in_place()
+                && copy.offset_in(from).is_some()
+                && copy.offset_in(to.saturating_sub(1).max(from)).is_some() =>
+        {
+            Ok(Some(copy))
+        }
+        _ => Err(Some((from, to))),
+    }
+}
+
+/// `YASMANI_CLAMP_GONE`: what [`indirect_names`] kept of a title barrier call,
+/// recorded after the call's own wait. Each buffer it makes visible to
+/// indirect reads whose host copy is told gets a buffer barrier on that copy
+/// that publishes earlier writes to the command processor, and the list
+/// notes the copy (`crate::draw::State::name_indirect`); with
+/// `YASMANI_CLAMP_RANGE` one no single copy covers gets one global barrier
+/// for the front end and its range noted. A barrier on a buffer that names
+/// no indirect read ends the notes of its copies and range.
+#[cfg(windows)]
+pub(crate) fn name_for_indirect(this: This, names: &[IndirectName], global: bool) {
+    use crate::indirect::straight;
+    use windows::Win32::Graphics::Direct3D12::*;
+    let Some(list) = host_list(this) else {
+        return;
+    };
+    if global {
+        with_state(this, |list, state| state.name_global(list));
+    }
+    let mut copies: Vec<std::sync::Arc<crate::shadow::Shadow>> = Vec::new();
+    let mut ranges: Vec<(u64, u64)> = Vec::new();
+    let mut ended = false;
+    for name in names {
+        if name.indirect == 0 {
+            ended = true;
+            continue;
+        }
+        match indirect_cover(name.resource) {
+            Ok(Some(copy)) => {
+                if !copies.iter().any(|c| std::sync::Arc::ptr_eq(c, &copy)) {
+                    copies.push(copy);
+                }
+            }
+            Ok(None) => straight::unresolved(2),
+            Err(range) => {
+                straight::unresolved(if range.is_some() { 1 } else { 0 });
+                if let Some(range) = range.filter(|_| straight::range_on()) {
+                    ranges.push(range);
+                }
+            }
+        }
+    }
+    // A barrier that names something else of a buffer ends what was noted of it.
+    if ended {
+        let mut was_noted = false;
+        with_state(this, |list, state| was_noted = state.names_any(list));
+        if was_noted {
+            for name in names.iter().filter(|n| n.indirect == 0) {
+                let Some((data, size)) = crate::resource::buffer_bytes(name.resource) else {
+                    continue;
+                };
+                let mut ids = Vec::new();
+                crate::shadow::for_each_overlapping(data as u64, size, |shadow| ids.push(shadow.id()));
+                with_state(this, |list, state| {
+                    for &id in &ids {
+                        state.name_indirect(list, id, false);
+                    }
+                    state.name_range(list, data as u64, (data as u64).saturating_add(size), false);
+                });
+            }
+        }
+    }
+    if copies.is_empty() && ranges.is_empty() {
+        return;
+    }
+    let Some(list7) = list.list7() else {
+        return;
+    };
+    let mut buffers: Vec<D3D12_BUFFER_BARRIER> = copies
+        .iter()
+        .map(|copy| {
+            list.keep(&copy.buffer);
+            // SAFETY: a live buffer of ours.
+            let uav = unsafe { copy.buffer.GetDesc() }.Flags.contains(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+            D3D12_BUFFER_BARRIER {
+                SyncBefore: D3D12_BARRIER_SYNC_ALL,
+                SyncAfter: D3D12_BARRIER_SYNC_EXECUTE_INDIRECT,
+                AccessBefore: if uav {
+                    D3D12_BARRIER_ACCESS_UNORDERED_ACCESS | D3D12_BARRIER_ACCESS_COPY_DEST
+                } else {
+                    D3D12_BARRIER_ACCESS_COPY_DEST
+                },
+                AccessAfter: D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT,
+                pResource: std::mem::ManuallyDrop::new(Some(copy.buffer.clone())),
+                Offset: 0,
+                Size: u64::MAX,
+            }
+        })
+        .collect();
+    let globals = [D3D12_GLOBAL_BARRIER {
+        SyncBefore: D3D12_BARRIER_SYNC_ALL,
+        SyncAfter: D3D12_BARRIER_SYNC_EXECUTE_INDIRECT,
+        AccessBefore: D3D12_BARRIER_ACCESS_UNORDERED_ACCESS | D3D12_BARRIER_ACCESS_COPY_DEST,
+        AccessAfter: D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT,
+    }];
+    let mut groups = Vec::with_capacity(2);
+    if !ranges.is_empty() {
+        groups.push(D3D12_BARRIER_GROUP {
+            Type: D3D12_BARRIER_TYPE_GLOBAL,
+            NumBarriers: 1,
+            Anonymous: D3D12_BARRIER_GROUP_0 { pGlobalBarriers: globals.as_ptr() },
+        });
+        straight::global_extra();
+    }
+    if !buffers.is_empty() {
+        groups.push(D3D12_BARRIER_GROUP {
+            Type: D3D12_BARRIER_TYPE_BUFFER,
+            NumBarriers: buffers.len() as u32,
+            Anonymous: D3D12_BARRIER_GROUP_0 { pBufferBarriers: buffers.as_ptr() },
+        });
+    }
+    // SAFETY: an open list; the copies are held by the list until its reset.
+    unsafe { list7.Barrier(&groups) };
+    for b in &mut buffers {
+        // SAFETY: each made with `ManuallyDrop::new(Some(clone))` once.
+        unsafe { std::mem::ManuallyDrop::drop(&mut b.pResource) };
+    }
+    with_state(this, |list, state| {
+        for copy in &copies {
+            state.name_indirect(list, copy.id(), true);
+        }
+        for &(from, to) in &ranges {
+            state.name_range(list, from, to, true);
+        }
+    });
+    if !copies.is_empty() {
+        straight::named_group();
+    }
+}
+
+/// The enhanced barriers `(group count, groups)`, then `YASMANI_CLAMP_GONE`'s
+/// naming of indirect reads ([`name_for_indirect`]) if the call has some.
+extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
+    #[cfg(windows)]
+    {
+        let (names, global) = indirect_names(count, groups);
+        barrier_groups_as_before(this, count, groups);
+        if !names.is_empty() || global {
+            name_for_indirect(this, &names, global);
+        }
+    }
+    #[cfg(not(windows))]
+    barrier_groups_as_before(this, count, groups);
+}
+
 /// The enhanced barriers `(group count, groups)`: buffer, texture and
 /// global barriers with layouts instead of states. Every host use of a
 /// title texture (clears, copies) moves its host copy to the state it needs
 /// first, so only their ordering matters: one barrier on every shader
 /// write (the title's buffer barriers order compute passes).
-extern "system" fn barrier_groups(this: This, count: u32, groups: *const u8) {
+fn barrier_groups_as_before(this: This, count: u32, groups: *const u8) {
     // The groups are read only where what they say is used: in diagnostics
     // builds, or with `YASMANI_GROUP_WAITS` set. Else every call waits, as
     // before, and nothing of them is looked at.
@@ -4718,6 +4978,37 @@ mod tests {
         assert_eq!(writes(3, &global([[1, 2], [4, 8]])), GroupWrites::Ended);
         // SAFETY: nothing is read.
         assert_eq!(unsafe { group_writes(std::ptr::null(), 2) }, GroupWrites::Ended);
+    }
+
+    /// `YASMANI_CLAMP_GONE`: the buffer barriers of a call are kept with
+    /// whether they name indirect reads, and a global group that names them
+    /// is told; textures are left out.
+    #[cfg(windows)]
+    #[test]
+    fn indirect_names_are_read_from_the_title_groups() {
+        const INDIRECT: u32 = 0x200;
+        const UNORDERED: u32 = 0x10;
+        let (a, b) = (0x1000usize as This, 0x2000usize as This);
+        let buffers = [
+            TitleBufferBarrier { sync_before: 1, sync_after: 0x2000, access_before: UNORDERED, access_after: INDIRECT, resource: a, offset: 0, size: u64::MAX },
+            TitleBufferBarrier { sync_before: 1, sync_after: 1, access_before: INDIRECT, access_after: UNORDERED, resource: b, offset: 0, size: u64::MAX },
+            TitleBufferBarrier { sync_before: 1, sync_after: 1, access_before: UNORDERED, access_after: INDIRECT, resource: std::ptr::null(), offset: 0, size: u64::MAX },
+        ];
+        let globals = [TitleGlobalBarrier { sync_before: 1, sync_after: 0x2000, access_before: UNORDERED, access_after: INDIRECT }];
+        let texture = [0u8; 64];
+        let groups = [
+            Group { kind: 2, count: 3, barriers: buffers.as_ptr().cast() },
+            Group { kind: 1, count: 1, barriers: texture.as_ptr() },
+            Group { kind: 0, count: 1, barriers: globals.as_ptr().cast() },
+        ];
+        let (names, global) = scan_indirect_names(3, groups.as_ptr().cast());
+        assert!(global);
+        let kept: Vec<(usize, u32)> = names.iter().map(|n| (n.resource as usize, n.indirect)).collect();
+        assert_eq!(kept, [(0x1000, 1), (0x2000, 0)]);
+        // Only buffers: no global naming.
+        let (names, global) = scan_indirect_names(1, groups.as_ptr().cast());
+        assert_eq!((names.len(), global), (2, false));
+        assert!(scan_indirect_names(0, std::ptr::null()).0.is_empty());
     }
 
     #[test]
